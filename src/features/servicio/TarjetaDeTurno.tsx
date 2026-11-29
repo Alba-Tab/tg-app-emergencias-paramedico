@@ -1,7 +1,6 @@
-import Feather from '@expo/vector-icons/Feather'
 import { useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Button, Paragraph, Text, XStack, YStack, useTheme } from 'tamagui'
+import { Button, Paragraph, Text, XStack, YStack } from 'tamagui'
 
 import { activarUbicacion, avisoDeUbicacion, useEstadoUbicacion } from '@/features/posicion/estadoUbicacion'
 
@@ -21,7 +20,6 @@ type Props = {
  * no está llegando lo dice debajo, con el acceso para activarla; antes fallaba en silencio.
  */
 export function TarjetaDeTurno({ ambulancia, nombreParamedico, inicioTurno }: Props) {
-  const tema = useTheme()
   const margenes = useSafeAreaInsets()
   const [hojaAbierta, setHojaAbierta] = useState(false)
   const aviso = avisoDeUbicacion(useEstadoUbicacion())
@@ -30,7 +28,7 @@ export function TarjetaDeTurno({ ambulancia, nombreParamedico, inicioTurno }: Pr
     <YStack bg="$superficie" borderBottomWidth={1} borderColor="$borde" pt={margenes.top}>
       <XStack items="center" gap={12} pl={20} pr={16} py={12}>
         <YStack flex={1} minW={0} gap={2}>
-          <Text color="$texto" fontFamily="$mono" fontSize={18} fontWeight="600">
+          <Text color="$texto" fontFamily="$mono" fontSize={20} fontWeight="600">
             {ambulancia.placa}
           </Text>
           <Text color="$textoSecundario" fontSize={14} numberOfLines={1}>
@@ -41,13 +39,11 @@ export function TarjetaDeTurno({ ambulancia, nombreParamedico, inicioTurno }: Pr
           role="button"
           aria-label="Tu turno"
           items="center"
-          gap={2}
           minH={44}
           pressStyle={{ opacity: 0.7 }}
           onPress={() => setHojaAbierta(true)}
         >
-          <EstadoAmbulancia estado={ambulancia.estado} />
-          <Feather name="chevron-down" size={18} color={tema.textoTenue?.val} />
+          <EstadoAmbulancia estado={ambulancia.estado} grande />
         </XStack>
       </XStack>
 

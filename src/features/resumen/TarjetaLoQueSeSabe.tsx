@@ -5,7 +5,7 @@ import { tiempoTranscurrido } from '@/shared/formato/tiempo'
 import { useAhora } from '@/shared/reloj/useAhora'
 
 import { esSinAtencion, estadosDePeligro, puntosClave, type ResumenIncidente, type TipoPuntoClave } from './api'
-import { GravedadPreliminar } from './GravedadPreliminar'
+import { EtiquetaGravedad, GravedadPreliminar } from './GravedadPreliminar'
 import { textoEvidencias, textoPeligroSinConfirmar } from './textos'
 import { useResumenEnVivo } from './useResumenEnVivo'
 
@@ -154,4 +154,42 @@ function textoActualidad(datos: ResumenIncidente, ahora: number): string {
   return [hace ? hace.charAt(0).toUpperCase() + hace.slice(1) : null, textoEvidencias(datos.evidencias) || null]
     .filter(Boolean)
     .join(' · ')
+}
+
+/**
+ * P6 y P7: lo que se sabe en una fila que lleva al resumen completo. En el lugar y camino al hospital ya no se lee de
+ * camino: basta la gravedad y lo más importante, y lo demás está a un toque.
+ */
+export function FilaLoQueSeSabe({ incidenteId, onPress }: { incidenteId: number; onPress: () => void }) {
+  const tema = useTheme()
+  const consulta = useResumenEnVivo(incidenteId)
+  const resumen = consulta.data?.resumen
+  const principal = resumen ? puntosClave(resumen)[0]?.text : null
+  const texto = esSinAtencion(consulta.error)
+    ? 'Lo que se sabe se ve mientras tu unidad lo atiende.'
+    : consulta.isPending
+      ? 'Cargando lo que se sabe…'
+      : (principal ?? 'Todavía no hay un resumen. Toca para ver lo que mandaron.')
+
+  return (
+    <XStack
+      role="button"
+      aria-label={`Lo que se sabe: ${texto}`}
+      items="center"
+      gap={12}
+      p={14}
+      rounded={16}
+      borderWidth={1}
+      borderColor="$borde"
+      bg="$superficie"
+      pressStyle={{ bg: '$fondo' }}
+      onPress={onPress}
+    >
+      {resumen ? <EtiquetaGravedad nivel={resumen.severity.level} /> : null}
+      <Text flex={1} color={resumen ? '$texto' : '$textoSecundario'} fontSize={15} lineHeight={21} numberOfLines={2}>
+        {texto}
+      </Text>
+      <Feather name="chevron-right" size={20} color={tema.textoTenue?.val} />
+    </XStack>
+  )
 }
