@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Button, H1, Paragraph, Spinner, Text, XStack, YStack, useTheme, useToastController } from 'tamagui'
+import { Button, H1, Paragraph, Text, XStack, YStack, useTheme, useToastController } from 'tamagui'
 
 import { paramedicoGuardadoQuery } from '@/features/servicio/queries'
 import { mensajeDeError } from '@/shared/api/cliente'
 import { horaCorta } from '@/shared/formato/tiempo'
-import { BotonPrincipal } from '@/shared/ui/BotonPrincipal'
+import { Insignia } from '@/shared/ui/Insignia'
+import { MantenerPresionado } from '@/shared/ui/MantenerPresionado'
 
 import { atencionActivaQuery, liberarMutation } from './queries'
 import { AVISO_YA_LIBERADA } from './textos'
@@ -61,24 +62,24 @@ export function PantallaCierre() {
       router.dismissTo('/')
       return
     }
-    liberacion.mutate(
-      { paramedicoId: paramedico.id, atencionId: atencion.id },
-      {
-        onSuccess: (liberada) => {
-          if (liberada === null) {
-            toast.show(AVISO_YA_LIBERADA.titulo, { message: AVISO_YA_LIBERADA.mensaje })
-          }
-          router.dismissTo('/')
-        },
-        onError: (error: unknown) =>
-          toast.show('No se pudo liberar la unidad', { message: mensajeDeError(error) }),
-      },
-    )
+    return liberacion
+      .mutateAsync({ paramedicoId: paramedico.id, atencionId: atencion.id })
+      .then((liberada) => {
+        if (liberada === null) {
+          toast.show(AVISO_YA_LIBERADA.titulo, { message: AVISO_YA_LIBERADA.mensaje })
+        }
+        router.dismissTo('/')
+      })
+      .catch((error: unknown) => {
+        toast.show('No se pudo liberar la unidad', { message: mensajeDeError(error) })
+        // Se vuelve a lanzar para que el control se desbloquee y pueda reintentarse.
+        throw error
+      })
   }
 
   return (
     <YStack flex={1} bg="$superficie" pt={margenes.top + 8} pb={margenes.bottom + 24}>
-      <XStack px={20}>
+      <XStack px={20} items="center" justify="space-between">
         <Button
           width={48}
           height={48}
@@ -91,6 +92,9 @@ export function PantallaCierre() {
         >
           <Feather name="chevron-left" size={24} color={tema.texto?.val} />
         </Button>
+        <Insignia tono="ambar" conPunto>
+          Unidad ocupada
+        </Insignia>
       </XStack>
 
       <YStack flex={1} items="center" justify="center" gap={18} px={24}>
@@ -98,15 +102,13 @@ export function PantallaCierre() {
           <Feather name="check" size={32} color="#FFFFFF" />
         </YStack>
 
-        <H1 color="$texto" fontSize={26} lineHeight={32} fontWeight="600" text="center">
-          Paciente entregado
-        </H1>
-
-        <YStack self="stretch" gap={10} py={16} borderTopWidth={1} borderBottomWidth={1} borderColor="$borde">
-          <Tiempo etiqueta="Llegada" hora={tiempos.llegada} />
-          <Tiempo etiqueta="Paciente a bordo" hora={tiempos.recogida} />
-          <Tiempo etiqueta="Llegada al destino" hora={tiempos.hospital} />
-          <Tiempo etiqueta="Entrega" hora={tiempos.entrega} />
+        <YStack items="center" gap={4}>
+          <Text color="$textoTenue" fontSize={12} fontWeight="600" letterSpacing={0.5}>
+            ATENCIÓN TERMINADA
+          </Text>
+          <H1 color="$texto" fontSize={26} lineHeight={32} fontWeight="600" text="center">
+            Paciente entregado
+          </H1>
         </YStack>
 
         <Paragraph color="$textoSecundario" fontSize={16} lineHeight={24} text="center">
@@ -115,17 +117,20 @@ export function PantallaCierre() {
             : 'Tu unidad sigue ocupada. Libérala cuando estés listo para otra emergencia.'}
         </Paragraph>
 
-        <BotonPrincipal
-          self="stretch"
-          disabled={liberacion.isPending}
-          opacity={liberacion.isPending ? 0.6 : 1}
-          icon={liberacion.isPending ? <Spinner color="$primarioTexto" /> : undefined}
-          onPress={liberar}
-        >
-          <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">
-            Ya estoy disponible
-          </Button.Text>
-        </BotonPrincipal>
+        <YStack self="stretch" gap={10} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$fondo">
+          <Text color="$texto" fontSize={15} fontWeight="600">
+            Recorrido
+          </Text>
+          {atencion ? <Tiempo etiqueta="Tomado" hora={atencion.horaToma} /> : null}
+          <Tiempo etiqueta="Llegada" hora={tiempos.llegada} />
+          <Tiempo etiqueta="Paciente a bordo" hora={tiempos.recogida} />
+          <Tiempo etiqueta="Llegada al destino" hora={tiempos.hospital} />
+          <Tiempo etiqueta="Entrega" hora={tiempos.entrega} />
+        </YStack>
+      </YStack>
+
+      <YStack px={20} gap={6}>
+        <MantenerPresionado texto="Mantén presionado: ya estoy disponible" onCompletar={liberar} />
 
         {/* Todavía con papeleo o limpieza: se vuelve al mapa y la unidad se libera desde ahí. */}
         <Button self="stretch" height={48} rounded={14} chromeless onPress={() => router.dismissTo('/')}>
