@@ -43,9 +43,7 @@ const EN_UN_TRASLADO: Partial<Record<EstadoAtencion, Pick<Hito, 'titulo' | 'text
  * de "Ver detalles": mientras se conduce, el centro de la pantalla es para el hito que toca marcar.
  */
 export function HitosAtencion({ atencion }: { atencion: Atencion }) {
-  const base = atencion.estado === 'SIN_TRASLADO' ? HITOS_SIN_TRASLADO : HITOS_TRASLADO
-  const hitos = atencion.traslado ? base.map((hito) => ({ ...hito, ...EN_UN_TRASLADO[hito.estado] })) : base
-  const actual = hitos.findIndex((hito) => hito.estado === atencion.estado)
+  const { hitos, actual } = hitosDe(atencion)
 
   return (
     <YStack>
@@ -97,5 +95,60 @@ export function HitosAtencion({ atencion }: { atencion: Atencion }) {
         )
       })}
     </YStack>
+  )
+}
+
+function hitosDe(atencion: Atencion) {
+  const base = atencion.estado === 'SIN_TRASLADO' ? HITOS_SIN_TRASLADO : HITOS_TRASLADO
+  const hitos = atencion.traslado ? base.map((hito) => ({ ...hito, ...EN_UN_TRASLADO[hito.estado] })) : base
+  return { hitos, actual: hitos.findIndex((hito) => hito.estado === atencion.estado) }
+}
+
+/**
+ * Los mismos hitos en una fila, para tenerlos a la vista sin plegar nada: cumplidos en verde con su hora, el siguiente
+ * marcado en rojo y los que faltan en gris.
+ */
+export function HitosEnLinea({ atencion }: { atencion: Atencion }) {
+  const { hitos, actual } = hitosDe(atencion)
+
+  return (
+    <XStack gap={4} role="list" aria-label="Hitos de la atención">
+      {hitos.map((hito, indice) => {
+        const cumplido = indice <= actual
+        const siguiente = indice === actual + 1
+        const hora = hito.hora(atencion)
+        return (
+          <YStack key={hito.estado} flex={1} items="center" gap={4} role="listitem">
+            {cumplido ? (
+              <YStack width={26} height={26} rounded={999} bg="$disponible" items="center" justify="center">
+                <Feather name="check" size={14} color="#FFFFFF" />
+              </YStack>
+            ) : (
+              <YStack
+                width={26}
+                height={26}
+                rounded={999}
+                borderWidth={siguiente ? 3 : 2}
+                borderColor={siguiente ? '$primario' : '$bordeFuerte'}
+                bg={siguiente ? '$primarioTinte' : '$superficie'}
+              />
+            )}
+            <Text
+              color={siguiente ? '$primarioPresionado' : cumplido ? '$texto' : '$textoSecundario'}
+              fontSize={11}
+              lineHeight={14}
+              fontWeight={cumplido || siguiente ? '600' : '400'}
+              text="center"
+              numberOfLines={2}
+            >
+              {hito.titulo}
+            </Text>
+            <Text color="$textoSecundario" fontSize={11} lineHeight={14}>
+              {cumplido && hora ? horaCorta(hora) : siguiente ? 'ahora' : ' '}
+            </Text>
+          </YStack>
+        )
+      })}
+    </XStack>
   )
 }

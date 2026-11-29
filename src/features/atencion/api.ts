@@ -215,6 +215,9 @@ export type CentroSalud = {
   id: number
   nombre: string
   direccion: string | null
+  /** `CentroSaludResponse` también trae dónde queda: se usa para mostrarlo en el mapa camino al destino. */
+  latitud: number
+  longitud: number
 }
 
 export type Ubicacion = {

@@ -111,6 +111,7 @@ function Pantallas() {
           <Stack.Screen name="traslado/[atencionId]" />
           <Stack.Screen name="atencion/entrega" />
           <Stack.Screen name="atencion/paciente" />
+          <Stack.Screen name="atencion/detalle" />
           <Stack.Screen name="atencion/cierre" />
           <Stack.Screen name="demo/index" />
           <Stack.Screen name="demo/recorrido" />
