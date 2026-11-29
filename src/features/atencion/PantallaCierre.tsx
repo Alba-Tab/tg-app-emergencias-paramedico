@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef } from 'react'
+import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, H1, Paragraph, Text, XStack, YStack, useTheme, useToastController } from 'tamagui'
 
@@ -78,7 +79,7 @@ export function PantallaCierre() {
   }
 
   return (
-    <YStack flex={1} bg="$superficie" pt={margenes.top + 8} pb={margenes.bottom + 24}>
+    <YStack flex={1} bg="$superficie" pt={margenes.top + 8} pb={margenes.bottom + 8}>
       <XStack px={20} items="center" justify="space-between">
         <Button
           width={48}
@@ -97,37 +98,40 @@ export function PantallaCierre() {
         </Insignia>
       </XStack>
 
-      <YStack flex={1} items="center" justify="center" gap={18} px={24}>
-        <YStack width={64} height={64} rounded={999} bg="$disponible" items="center" justify="center">
-          <Feather name="check" size={32} color="#FFFFFF" />
-        </YStack>
+      {/* En un teléfono bajo el recorrido no entra entero: se desplaza en vez de quedar debajo del control. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: 12 }}>
+        <YStack items="center" gap={12} px={24}>
+          <YStack width={56} height={56} rounded={999} bg="$disponible" items="center" justify="center">
+            <Feather name="check" size={28} color="#FFFFFF" />
+          </YStack>
 
-        <YStack items="center" gap={4}>
-          <Text color="$textoTenue" fontSize={12} fontWeight="600" letterSpacing={0.5}>
-            ATENCIÓN TERMINADA
-          </Text>
-          <H1 color="$texto" fontSize={26} lineHeight={32} fontWeight="600" text="center">
-            Paciente entregado
-          </H1>
-        </YStack>
+          <YStack items="center" gap={4}>
+            <Text color="$textoTenue" fontSize={12} fontWeight="600" letterSpacing={0.5}>
+              ATENCIÓN TERMINADA
+            </Text>
+            <H1 color="$texto" fontSize={26} lineHeight={32} fontWeight="600" text="center">
+              Paciente entregado
+            </H1>
+          </YStack>
 
-        <Paragraph color="$textoSecundario" fontSize={16} lineHeight={24} text="center">
-          {atencion?.traslado
-            ? 'Tu unidad sigue ocupada. Libérala cuando estés listo para volver a salir.'
-            : 'Tu unidad sigue ocupada. Libérala cuando estés listo para otra emergencia.'}
-        </Paragraph>
+          <Paragraph color="$textoSecundario" fontSize={16} lineHeight={24} text="center">
+            {atencion?.traslado
+              ? 'Tu unidad sigue ocupada. Libérala cuando estés listo para volver a salir.'
+              : 'Tu unidad sigue ocupada. Libérala cuando estés listo para otra emergencia.'}
+          </Paragraph>
 
-        <YStack self="stretch" gap={10} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$fondo">
-          <Text color="$texto" fontSize={15} fontWeight="600">
-            Recorrido
-          </Text>
-          {atencion ? <Tiempo etiqueta="Tomado" hora={atencion.horaToma} /> : null}
-          <Tiempo etiqueta="Llegada" hora={tiempos.llegada} />
-          <Tiempo etiqueta="Paciente a bordo" hora={tiempos.recogida} />
-          <Tiempo etiqueta="Llegada al destino" hora={tiempos.hospital} />
-          <Tiempo etiqueta="Entrega" hora={tiempos.entrega} />
+          <YStack self="stretch" gap={8} px={16} py={14} rounded={16} borderWidth={1} borderColor="$borde" bg="$fondo">
+            <Text color="$texto" fontSize={15} fontWeight="600">
+              Recorrido
+            </Text>
+            {atencion ? <Tiempo etiqueta="Tomado" hora={atencion.horaToma} /> : null}
+            <Tiempo etiqueta="Llegada" hora={tiempos.llegada} />
+            <Tiempo etiqueta="Paciente a bordo" hora={tiempos.recogida} />
+            <Tiempo etiqueta="Llegada al destino" hora={tiempos.hospital} />
+            <Tiempo etiqueta="Entrega" hora={tiempos.entrega} />
+          </YStack>
         </YStack>
-      </YStack>
+      </ScrollView>
 
       <YStack px={20} gap={6}>
         <MantenerPresionado texto="Mantén presionado: ya estoy disponible" onCompletar={liberar} />
