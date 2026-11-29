@@ -93,8 +93,12 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
               justify="center"
               aria-live="polite"
             >
-              <Text color="$primarioTexto" fontSize={26} fontWeight="600" fontFamily="$mono">
-                {`${segundos} s`}
+              {/* Hasta tres cifras: el número grande y la "s" chica en la misma línea, sin partirse. */}
+              <Text color="$primarioTexto" fontSize={segundos >= 100 ? 24 : 28} fontWeight="600" fontFamily="$mono" numberOfLines={1}>
+                {segundos}
+                <Text color="$primarioTexto" fontSize={14} fontWeight="600">
+                  {' s'}
+                </Text>
               </Text>
             </YStack>
             <YStack flex={1} gap={4}>
@@ -178,7 +182,9 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
                     </Text>
                   </XStack>
                 ) : null}
-                <Dato titulo="Personas" valor={textoPersonasAfectadas(asignacion.cantidadAfectados ?? undefined)} />
+                <XStack>
+                  <Dato titulo="Personas" valor={textoPersonasAfectadas(asignacion.cantidadAfectados ?? undefined)} />
+                </XStack>
                 <XStack gap={10} px={14} py={12} rounded={12} bg="$fondo">
                   <Feather name="lock" size={16} color={tema.textoSecundario?.val} style={{ marginTop: 2 }} />
                   <Paragraph flex={1} color="$textoSecundario" fontSize={14} lineHeight={20}>
