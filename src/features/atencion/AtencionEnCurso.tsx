@@ -403,14 +403,18 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
           style={{ maxHeight: altoPantalla * (conMapa ? FRACCION_LO_QUE_SE_SABE : 0.45) }}
           contentContainerStyle={{ padding: 14 }}
         >
-          <TarjetaLoQueSeSabe incidenteId={incidenteConResumen} onRepetir={repetirLectura} />
+          <TarjetaLoQueSeSabe incidenteId={incidenteConResumen} reportado={incidente?.descripciones} onRepetir={repetirLectura} />
         </ScrollView>
       </YStack>
     )
 
   const filaLoQueSeSabe =
     incidenteConResumen === null ? null : (
-      <FilaLoQueSeSabe incidenteId={incidenteConResumen} onPress={() => router.push('/atencion/detalle' as Href)} />
+      <FilaLoQueSeSabe
+        incidenteId={incidenteConResumen}
+        reportado={incidente?.descripciones}
+        onPress={() => router.push('/atencion/detalle' as Href)}
+      />
     )
 
   const tareaPaciente = (pendiente: boolean) =>
