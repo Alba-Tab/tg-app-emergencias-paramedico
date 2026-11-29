@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, type Href } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, useColorScheme, useWindowDimensions } from 'react-native'
 import MapView, { Marker } from 'react-native-maps'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -332,8 +332,29 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
   })
   // En una emergencia el destino se elige al entregar: camino a él se muestran los centros de salud del catálogo.
   const conPacienteABordo = atencion.estado === 'PACIENTE_RECOGIDO' && atencion.traslado === null
-  const centrosCercanos =
-    useQuery({ ...centrosSaludQuery(), enabled: conPacienteABordo }).data ?? []
+  const centros = useQuery({ ...centrosSaludQuery(), enabled: conPacienteABordo }).data
+  const centrosCercanos = centros ?? []
+
+  /**
+   * El mapa vuelve a aparecer con el paciente a bordo y conserva la vista del lugar: se encuadra la unidad con los tres
+   * centros más cercanos para que se vean sin buscarlos. Se llama al estar listo el mapa y al llegar el catálogo.
+   */
+  function encuadrarCentros() {
+    if (!conPacienteABordo || !centros || centros.length === 0) {
+      return
+    }
+    const desde = leerPosicionActual()
+    const elegidos = desde
+      ? [...centros].sort((a, b) => distanciaEnMetros(desde, a) - distanciaEnMetros(desde, b)).slice(0, 3)
+      : centros
+    const puntos = desde ? [...elegidos, desde] : elegidos
+    mapa.current?.fitToCoordinates(
+      puntos.map((punto) => ({ latitude: punto.latitud, longitude: punto.longitud })),
+      { edgePadding: { top: 60, right: 60, bottom: 60, left: 60 }, animated: true },
+    )
+  }
+  const alCambiarCentros = useEffectEvent(encuadrarCentros)
+  useEffect(() => alCambiarCentros(), [centros, conPacienteABordo])
 
   const esperandoEnElLugar = atencion.estado === 'EN_EL_LUGAR'
   const terminada = atencion.estado === 'PACIENTE_ENTREGADO' || atencion.estado === 'SIN_TRASLADO'
@@ -493,11 +514,13 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
       </YStack>
 
       {conMapa ? (
-        <YStack flex={1} minH={0}>
+        // Con mucho que mostrar abajo el mapa no se achica a una franja: siempre queda al menos un tercio de pantalla.
+        <YStack flex={1} minH={altoPantalla * 0.25}>
           <MapView
             ref={mapa}
             style={StyleSheet.absoluteFill}
             initialRegion={regionInicial}
+            onMapReady={encuadrarCentros}
             showsUserLocation
             showsMyLocationButton={false}
             toolbarEnabled={false}
@@ -525,8 +548,9 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
           gap={12}
           px={16}
           pt={10}
-          pb={margenes.bottom + 16}
+          pb={12}
           mt={-16}
+          maxH={altoPantalla * 0.45}
           borderTopLeftRadius={22}
           borderTopRightRadius={22}
           bg="$superficie"
@@ -537,12 +561,15 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
           elevation={12}
         >
           <YStack self="center" width={40} height={5} rounded={999} bg="$bordeFuerte" />
-          {avisoCancelaron}
-          {atencion.estado === 'PACIENTE_RECOGIDO' ? <HitosEnLinea atencion={atencion} /> : null}
-          {loQueSeSabe}
-          {atencion.traslado ? <PanelDeTraslado traslado={atencion.traslado} /> : null}
-          {atencion.estado === 'EN_CAMINO' ? null : tareaPaciente(true)}
-          {verTodo}
+          {/* Lo informativo se desplaza; la acción principal queda siempre a la vista debajo. */}
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }}>
+            {avisoCancelaron}
+            {atencion.estado === 'PACIENTE_RECOGIDO' ? <HitosEnLinea atencion={atencion} /> : null}
+            {loQueSeSabe}
+            {atencion.traslado ? <PanelDeTraslado traslado={atencion.traslado} /> : null}
+            {atencion.estado === 'EN_CAMINO' ? null : tareaPaciente(true)}
+            {verTodo}
+          </ScrollView>
           {accionPrincipal}
           {/* Devolver no es cancelar: la central asignó el traslado y la tripulación dice que no puede hacerlo. Va a
               la vista, como terminar sin trasladar, y solo mientras la unidad no llegó al origen. */}
