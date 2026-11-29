@@ -16,7 +16,7 @@ import { PantallaDeEstado } from '@/shared/ui/PantallaDeEstado'
 import type { Atencion } from './api'
 import { actualizarPacienteMutation, atencionActivaQuery } from './queries'
 
-const esquema = z.object({
+export const esquemaPaciente = z.object({
   nombrePaciente: z.string().trim().max(255, 'El nombre es demasiado largo.'),
   documentoPaciente: z.string().trim().max(255, 'El documento es demasiado largo.'),
 })
@@ -71,9 +71,9 @@ function FormularioPaciente({ paramedicoId, atencion }: { paramedicoId: number; 
       nombrePaciente: atencion.nombrePaciente ?? '',
       documentoPaciente: atencion.documentoPaciente ?? '',
     },
-    validators: { onSubmit: esquema },
+    validators: { onSubmit: esquemaPaciente },
     onSubmit: async ({ value }) => {
-      const { nombrePaciente, documentoPaciente } = esquema.parse(value)
+      const { nombrePaciente, documentoPaciente } = esquemaPaciente.parse(value)
       try {
         await guardar.mutateAsync({
           paramedicoId,

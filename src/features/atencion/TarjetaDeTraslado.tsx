@@ -21,9 +21,10 @@ export function TarjetaDeTraslado({ atencion }: { atencion: Atencion }) {
 
   return (
     <YStack
-      gap={12}
-      p={14}
-      rounded={14}
+      gap={10}
+      px={16}
+      py={14}
+      rounded={16}
       bg="$superficie"
       borderWidth={1}
       borderColor="$borde"
@@ -40,7 +41,8 @@ export function TarjetaDeTraslado({ atencion }: { atencion: Atencion }) {
           <Insignia tono={TONO_ESTADO[atencion.estado]}>{TEXTO_ESTADO[atencion.estado]}</Insignia>
         </XStack>
         <Text fontSize={13} color="$textoSecundario">
-          {fechaNatural(atencion.horaToma)} · {atencion.placa}
+          {`${fechaNatural(atencion.horaToma)} · `}
+          <Text fontFamily="$mono">{atencion.placa}</Text>
         </Text>
       </YStack>
 
@@ -61,8 +63,8 @@ export function TarjetaDeTraslado({ atencion }: { atencion: Atencion }) {
         </XStack>
       ) : null}
 
-      <XStack items="center" justify="space-between" gap={8}>
-        <Text fontSize={13} color="$textoSecundario" flex={1} numberOfLines={1}>
+      <XStack items="center" justify="space-between" gap={8} pt={10} borderTopWidth={1} borderColor="$borde">
+        <Text fontSize={14} fontWeight="600" color="$texto" flex={1} numberOfLines={1}>
           {fin ? `Duró ${duracionEntre(atencion.horaToma, fin)}` : 'Sin terminar'}
         </Text>
         <Feather name="chevron-right" size={20} color={tema.textoTenue?.val} />

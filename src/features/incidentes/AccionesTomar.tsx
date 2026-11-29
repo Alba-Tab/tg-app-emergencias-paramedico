@@ -1,7 +1,8 @@
+import Feather from '@expo/vector-icons/Feather'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
-import { Button, Paragraph, Spinner, useToastController } from 'tamagui'
+import { Button, Paragraph, Spinner, useTheme, useToastController } from 'tamagui'
 
 import { paramedicoGuardadoQuery, servicioActualQuery } from '@/features/servicio/queries'
 import { mensajeDeError } from '@/shared/api/cliente'
@@ -36,6 +37,7 @@ function motivoNoDisponible(enServicio: boolean, enTurno: boolean, estado: strin
 
 /** PB-04: tomar el incidente o, si otra unidad llegó antes, decidir si sumarse. Nunca se rechaza en silencio. */
 export function AccionesTomar({ incidente }: { incidente: IncidenteAbierto }) {
+  const tema = useTheme()
   const queryClient = useQueryClient()
   const toast = useToastController()
   const paramedico = useQuery(paramedicoGuardadoQuery()).data
@@ -129,7 +131,13 @@ export function AccionesTomar({ incidente }: { incidente: IncidenteAbierto }) {
         <BotonPrincipal
           disabled={!puedeAcudir || tomar.isPending}
           opacity={!puedeAcudir || tomar.isPending ? 0.6 : 1}
-          icon={tomar.isPending ? <Spinner color="$primarioTexto" /> : undefined}
+          icon={
+            tomar.isPending ? (
+              <Spinner color="$primarioTexto" />
+            ) : (
+              <Feather name="navigation" size={20} color={tema.primarioTexto?.val} />
+            )
+          }
           onPress={tomarIncidente}
         >
           <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">

@@ -2,13 +2,14 @@ import Feather from '@expo/vector-icons/Feather'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef } from 'react'
+import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Button, H1, Paragraph, Spinner, Text, XStack, YStack, useTheme, useToastController } from 'tamagui'
+import { Button, Paragraph, Text, XStack, YStack, useTheme, useToastController } from 'tamagui'
 
 import { paramedicoGuardadoQuery } from '@/features/servicio/queries'
 import { mensajeDeError } from '@/shared/api/cliente'
 import { horaCorta } from '@/shared/formato/tiempo'
-import { BotonPrincipal } from '@/shared/ui/BotonPrincipal'
+import { MantenerPresionado } from '@/shared/ui/MantenerPresionado'
 
 import { atencionActivaQuery, liberarMutation } from './queries'
 import { AVISO_YA_LIBERADA } from './textos'
@@ -61,75 +62,75 @@ export function PantallaCierre() {
       router.dismissTo('/')
       return
     }
-    liberacion.mutate(
-      { paramedicoId: paramedico.id, atencionId: atencion.id },
-      {
-        onSuccess: (liberada) => {
-          if (liberada === null) {
-            toast.show(AVISO_YA_LIBERADA.titulo, { message: AVISO_YA_LIBERADA.mensaje })
-          }
-          router.dismissTo('/')
-        },
-        onError: (error: unknown) =>
-          toast.show('No se pudo liberar la unidad', { message: mensajeDeError(error) }),
-      },
-    )
+    return liberacion
+      .mutateAsync({ paramedicoId: paramedico.id, atencionId: atencion.id })
+      .then((liberada) => {
+        if (liberada === null) {
+          toast.show(AVISO_YA_LIBERADA.titulo, { message: AVISO_YA_LIBERADA.mensaje })
+        }
+        router.dismissTo('/')
+      })
+      .catch((error: unknown) => {
+        toast.show('No se pudo liberar la unidad', { message: mensajeDeError(error) })
+        // Se vuelve a lanzar para que el control se desbloquee y pueda reintentarse.
+        throw error
+      })
   }
 
   return (
-    <YStack flex={1} bg="$superficie" pt={margenes.top + 8} pb={margenes.bottom + 24}>
-      <XStack px={20}>
-        <Button
-          width={48}
-          height={48}
-          p={0}
-          rounded={999}
-          bg="$superficie"
-          borderColor="$borde"
-          aria-label="Volver"
-          onPress={volver}
-        >
-          <Feather name="chevron-left" size={24} color={tema.texto?.val} />
+    <YStack flex={1} bg="$fondo">
+      {/* P9: el mismo encabezado oscuro de la atención, que sigue tomada hasta liberarse. */}
+      <XStack items="center" gap={12} pl={8} pr={20} pt={margenes.top + 10} pb={12} bg="#18181B">
+        <Button width={44} height={44} p={0} rounded={12} chromeless aria-label="Volver" onPress={volver}>
+          <Feather name="chevron-left" size={24} color="#FFFFFF" />
         </Button>
+        <YStack flex={1} gap={2}>
+          <XStack items="center" gap={6}>
+            <XStack width={8} height={8} rounded={999} bg="#FBBF24" />
+            <Text color="#FBBF24" fontSize={14} fontWeight="600">
+              Unidad ocupada
+            </Text>
+          </XStack>
+          <Text color="#FFFFFF" fontSize={20} lineHeight={25} fontWeight="600">
+            Atención terminada
+          </Text>
+        </YStack>
       </XStack>
 
-      <YStack flex={1} items="center" justify="center" gap={18} px={24}>
-        <YStack width={64} height={64} rounded={999} bg="$disponible" items="center" justify="center">
-          <Feather name="check" size={32} color="#FFFFFF" />
-        </YStack>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 14, padding: 16 }}>
+        <XStack items="center" gap={14} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+          <YStack width={52} height={52} shrink={0} rounded={999} bg="$disponibleTinte" items="center" justify="center">
+            <Feather name="check" size={26} color={tema.disponibleTexto?.val} />
+          </YStack>
+          <YStack flex={1} gap={2}>
+            <Text color="$texto" fontSize={18} fontWeight="600">
+              Paciente entregado
+            </Text>
+            <Paragraph color="$textoSecundario" fontSize={15} lineHeight={21}>
+              {atencion?.traslado
+                ? 'Tu unidad sigue ocupada. Libérala cuando estés listo para volver a salir.'
+                : 'Tu unidad sigue ocupada. Libérala cuando estés listo para otra emergencia.'}
+            </Paragraph>
+          </YStack>
+        </XStack>
 
-        <H1 color="$texto" fontSize={26} lineHeight={32} fontWeight="600" text="center">
-          Paciente entregado
-        </H1>
-
-        <YStack self="stretch" gap={10} py={16} borderTopWidth={1} borderBottomWidth={1} borderColor="$borde">
+        <YStack gap={8} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+          <Text color="$texto" fontSize={16} fontWeight="600">
+            Recorrido
+          </Text>
+          {atencion ? <Tiempo etiqueta="Tomado" hora={atencion.horaToma} /> : null}
           <Tiempo etiqueta="Llegada" hora={tiempos.llegada} />
           <Tiempo etiqueta="Paciente a bordo" hora={tiempos.recogida} />
           <Tiempo etiqueta="Llegada al destino" hora={tiempos.hospital} />
           <Tiempo etiqueta="Entrega" hora={tiempos.entrega} />
         </YStack>
+      </ScrollView>
 
-        <Paragraph color="$textoSecundario" fontSize={16} lineHeight={24} text="center">
-          {atencion?.traslado
-            ? 'Tu unidad sigue ocupada. Libérala cuando estés listo para volver a salir.'
-            : 'Tu unidad sigue ocupada. Libérala cuando estés listo para otra emergencia.'}
-        </Paragraph>
-
-        <BotonPrincipal
-          self="stretch"
-          disabled={liberacion.isPending}
-          opacity={liberacion.isPending ? 0.6 : 1}
-          icon={liberacion.isPending ? <Spinner color="$primarioTexto" /> : undefined}
-          onPress={liberar}
-        >
-          <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">
-            Ya estoy disponible
-          </Button.Text>
-        </BotonPrincipal>
-
+      <YStack gap={4} px={16} pt={12} pb={margenes.bottom + 8} borderTopWidth={1} borderColor="$borde" bg="$superficie">
+        <MantenerPresionado texto="Mantén presionado: ya estoy disponible" icono="check" tono="verde" onCompletar={liberar} />
         {/* Todavía con papeleo o limpieza: se vuelve al mapa y la unidad se libera desde ahí. */}
-        <Button self="stretch" height={48} rounded={14} chromeless onPress={() => router.dismissTo('/')}>
-          <Button.Text color="$texto" fontSize={15} fontWeight="500">
+        <Button self="stretch" height={44} rounded={14} chromeless onPress={() => router.dismissTo('/')}>
+          <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
             Ahora no
           </Button.Text>
         </Button>
@@ -144,7 +145,7 @@ function Tiempo({ etiqueta, hora }: { etiqueta: string; hora: string | undefined
       <Text color="$textoSecundario" fontSize={15}>
         {etiqueta}
       </Text>
-      <Text color="$texto" fontFamily="$mono" fontSize={15} fontWeight="500">
+      <Text color="$texto" fontFamily="$mono" fontSize={15} fontWeight="600">
         {hora ? horaCorta(hora) : '—'}
       </Text>
     </XStack>

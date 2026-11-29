@@ -6,7 +6,9 @@ import { Button, H2, Label, Paragraph, RadioGroup, Sheet, Spinner, Text, XStack,
 
 import { textoPersonasAfectadas } from '@/features/incidentes/cercania'
 import { direccionIncidenteQuery } from '@/features/incidentes/queries'
+import { usePosicionActual } from '@/features/posicion/posicionActual'
 import { mensajeDeError } from '@/shared/api/cliente'
+import { distanciaEnMetros, formatearDistancia } from '@/shared/formato/distancia'
 import { useAhora } from '@/shared/reloj/useAhora'
 import { BotonPrincipal } from '@/shared/ui/BotonPrincipal'
 
@@ -49,6 +51,8 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
   const direccion = useQuery(
     direccionIncidenteQuery({ id: asignacion.incidenteId, latitud: asignacion.latitud, longitud: asignacion.longitud }),
   ).data
+  const posicion = usePosicionActual()
+  const distancia = posicion ? formatearDistancia(distanciaEnMetros(posicion, asignacion)) : null
   const confirmar = useMutation(confirmarAsignacionMutation(queryClient))
   const rechazar = useMutation(rechazarAsignacionMutation(queryClient))
   const enviando = confirmar.isPending || rechazar.isPending
@@ -62,145 +66,214 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
     }
   }, [segundos, paramedicoId, queryClient])
 
-  const detalles = [
-    asignacion.minutosDeLlegada != null ? `A unos ${asignacion.minutosDeLlegada} min` : null,
-    asignacion.cantidadAfectados != null ? textoPersonasAfectadas(asignacion.cantidadAfectados) : null,
-  ].filter((detalle): detalle is string => detalle !== null)
+  const total = Math.max(1, Math.ceil((new Date(asignacion.venceEn).getTime() - new Date(asignacion.ofrecidaEn).getTime()) / 1000))
+  const queda = Math.min(1, segundos / total)
 
   return (
-    <Sheet modal open snapPointsMode="fit" dismissOnSnapToBottom={false} dismissOnOverlayPress={false} disableDrag>
+    <Sheet
+      modal
+      open
+      snapPointsMode="percent"
+      snapPoints={[100]}
+      dismissOnSnapToBottom={false}
+      dismissOnOverlayPress={false}
+      disableDrag
+    >
       <Sheet.Overlay bg="$velo" transition="quick" enterStyle={{ opacity: 0 }} exitStyle={{ opacity: 0 }} />
-      <Sheet.Frame
-        gap={18}
-        px={20}
-        pt={24}
-        pb={margenes.bottom + 24}
-        borderTopLeftRadius={22}
-        borderTopRightRadius={22}
-        bg="$superficie"
-      >
-        <YStack gap={6}>
-          <XStack items="center" gap={10}>
-            <Feather name="alert-circle" size={22} color={tema.primario?.val} />
-            <H2 flex={1} color="$texto" fontSize={24} lineHeight={30} fontWeight="600">
-              {eligiendoMotivo ? '¿Por qué no pueden ir?' : 'Te asignaron una emergencia'}
-            </H2>
-          </XStack>
-          <Paragraph color="$textoSecundario" fontSize={15} lineHeight={22}>
-            {eligiendoMotivo
-              ? 'El motivo es obligatorio. La emergencia pasa en el momento a la unidad siguiente.'
-              : (direccion ?? 'Ubicación en el mapa')}
-          </Paragraph>
-          {!eligiendoMotivo && detalles.length > 0 ? (
-            <Text color="$texto" fontSize={16} lineHeight={22} fontWeight="500">
-              {detalles.join(' · ')}
-            </Text>
-          ) : null}
-          {!eligiendoMotivo && asignacion.prioridad ? (
-            <XStack self="flex-start" items="center" gap={8} px={10} py={6} rounded={8} borderWidth={1} borderColor="$bordeFuerte">
-              <XStack width={10} height={10} rounded={3} bg={COLOR_DE_PRIORIDAD[asignacion.prioridad]} />
-              <Text color="$texto" fontSize={15} lineHeight={20} fontWeight="600">
-                {TEXTO_DE_PRIORIDAD[asignacion.prioridad]}
+      <Sheet.Frame bg="$fondo">
+        <YStack bg="$primario" px={20} pt={margenes.top + 20} pb={20} gap={14}>
+          <XStack items="center" gap={16}>
+            <YStack
+              width={84}
+              height={84}
+              rounded={999}
+              borderWidth={6}
+              borderColor="rgba(255,255,255,0.35)"
+              items="center"
+              justify="center"
+              aria-live="polite"
+            >
+              {/* Hasta tres cifras: el número grande y la "s" chica en la misma línea, sin partirse. */}
+              <Text color="$primarioTexto" fontSize={segundos >= 100 ? 24 : 28} fontWeight="600" fontFamily="$mono" numberOfLines={1}>
+                {segundos}
+                <Text color="$primarioTexto" fontSize={14} fontWeight="600">
+                  {' s'}
+                </Text>
               </Text>
-            </XStack>
+            </YStack>
+            <YStack flex={1} gap={4}>
+              <Text color="$primarioTexto" fontSize={14} fontWeight="600" opacity={0.9}>
+                {segundos > 0 ? 'Nueva asignación · contesta a tiempo' : 'Se acabó el tiempo: pasa a otra unidad'}
+              </Text>
+              <H2 color="$primarioTexto" fontSize={25} lineHeight={30} fontWeight="600">
+                {eligiendoMotivo ? '¿Por qué no pueden ir?' : 'Te asignaron una emergencia'}
+              </H2>
+            </YStack>
+          </XStack>
+          <YStack height={6} rounded={999} bg="rgba(255,255,255,0.3)" overflow="hidden" aria-hidden>
+            <YStack height={6} width={`${Math.round(queda * 100)}%`} rounded={999} bg="$primarioTexto" />
+          </YStack>
+        </YStack>
+
+        <YStack flex={1} gap={12} p={16}>
+          {eligiendoMotivo ? (
+            <>
+              <Paragraph color="$textoSecundario" fontSize={15} lineHeight={22}>
+                El motivo es obligatorio. La emergencia pasa en el momento a la unidad siguiente.
+              </Paragraph>
+              <RadioGroup value={motivo ?? ''} onValueChange={setMotivo} gap={10} aria-label="Motivo para no ir">
+                {MOTIVOS.map((opcion, indice) => {
+                  const elegido = motivo === opcion
+                  const id = `motivo-asignacion-${indice}`
+                  return (
+                    <XStack
+                      key={opcion}
+                      items="center"
+                      gap={14}
+                      minH={56}
+                      px={16}
+                      py={12}
+                      rounded={16}
+                      borderWidth={elegido ? 2 : 1}
+                      borderColor={elegido ? '$primario' : '$borde'}
+                      bg={elegido ? '$primarioTinte' : '$superficie'}
+                      onPress={() => setMotivo(opcion)}
+                    >
+                      <RadioGroup.Item value={opcion} id={id} size="$4" borderColor={elegido ? '$primario' : '$bordeFuerte'}>
+                        <RadioGroup.Indicator bg="$primario" />
+                      </RadioGroup.Item>
+                      <Label flex={1} htmlFor={id} color="$texto" fontSize={16} lineHeight={21} fontWeight="600">
+                        {opcion}
+                      </Label>
+                    </XStack>
+                  )
+                })}
+              </RadioGroup>
+            </>
+          ) : (
+            <>
+              <YStack gap={12} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+                <XStack gap={12} items="flex-start">
+                  <Feather name="map-pin" size={24} color={tema.primario?.val} style={{ marginTop: 2 }} />
+                  <YStack flex={1} gap={2}>
+                    <Text color="$texto" fontSize={19} lineHeight={25} fontWeight="600">
+                      {direccion ?? 'Ubicación en el mapa'}
+                    </Text>
+                    {direccion ? (
+                      <Text color="$textoSecundario" fontSize={13}>
+                        Dirección aproximada del teléfono
+                      </Text>
+                    ) : null}
+                  </YStack>
+                </XStack>
+                <XStack gap={8}>
+                  <Dato titulo="En línea recta" valor={distancia ? `${distancia.valor} ${distancia.unidad}` : 'Sin tu ubicación'} />
+                  <Dato titulo="Llegada" valor={asignacion.minutosDeLlegada != null ? `A unos ${asignacion.minutosDeLlegada} min` : 'Sin calcular'} />
+                </XStack>
+              </YStack>
+
+              {/* P2: lo que se sabe del caso antes de aceptar, en su propia tarjeta. El tipo de suceso llega como código. */}
+              <YStack gap={12} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+                {asignacion.prioridad ? (
+                  <XStack self="flex-start" items="center" gap={8} px={12} py={8} rounded={999} bg={COLOR_DE_PRIORIDAD[asignacion.prioridad]}>
+                    <XStack width={8} height={8} rounded={999} bg="$primarioTexto" />
+                    <Text color="$primarioTexto" fontSize={15} lineHeight={20} fontWeight="600">
+                      {TEXTO_DE_PRIORIDAD[asignacion.prioridad]}
+                    </Text>
+                  </XStack>
+                ) : null}
+                <XStack>
+                  <Dato titulo="Personas" valor={textoPersonasAfectadas(asignacion.cantidadAfectados ?? undefined)} />
+                </XStack>
+                <XStack gap={10} px={14} py={12} rounded={12} bg="$fondo">
+                  <Feather name="lock" size={16} color={tema.textoSecundario?.val} style={{ marginTop: 2 }} />
+                  <Paragraph flex={1} color="$textoSecundario" fontSize={14} lineHeight={20}>
+                    El resumen IA y las evidencias se abren cuando aceptas.
+                  </Paragraph>
+                </XStack>
+              </YStack>
+            </>
+          )}
+
+          {error ? (
+            <Paragraph color="$enAtencionTexto" fontSize={14} lineHeight={20}>
+              {mensajeDeError(error)}
+            </Paragraph>
           ) : null}
         </YStack>
 
-        <XStack items="center" gap={10} px={14} py={12} rounded={14} borderWidth={1} borderColor="$enAtencion" bg="$enAtencionTinte">
-          <Feather name="clock" size={18} color={tema.enAtencionTexto?.val} />
-          <Text flex={1} color="$enAtencionTexto" fontSize={15} lineHeight={20} fontWeight="600">
-            {segundos > 0 ? `Tienes ${segundos} s para contestar` : 'Se acabó el tiempo: pasa a otra unidad'}
-          </Text>
-        </XStack>
-
-        {eligiendoMotivo ? (
-          <RadioGroup value={motivo ?? ''} onValueChange={setMotivo} gap={8} aria-label="Motivo para no ir">
-            {MOTIVOS.map((opcion, indice) => {
-              const elegido = motivo === opcion
-              const id = `motivo-asignacion-${indice}`
-              return (
-                <XStack
-                  key={opcion}
-                  items="center"
-                  gap={12}
-                  minH={52}
-                  px={14}
-                  py={12}
-                  rounded={14}
-                  borderWidth={elegido ? 2 : 1}
-                  borderColor={elegido ? '$primario' : '$borde'}
-                  onPress={() => setMotivo(opcion)}
-                >
-                  <RadioGroup.Item value={opcion} id={id} size="$4" borderColor={elegido ? '$primario' : '$bordeFuerte'}>
-                    <RadioGroup.Indicator bg="$primario" />
-                  </RadioGroup.Item>
-                  <Label flex={1} htmlFor={id} color="$texto" fontSize={15} lineHeight={20} fontWeight={elegido ? '600' : '500'}>
-                    {opcion}
-                  </Label>
-                </XStack>
-              )
-            })}
-          </RadioGroup>
-        ) : null}
-
-        {error ? (
-          <Paragraph color="$enAtencionTexto" fontSize={14} lineHeight={20}>
-            {mensajeDeError(error)}
-          </Paragraph>
-        ) : null}
-
-        {eligiendoMotivo ? (
-          <YStack gap={10}>
-            <BotonPrincipal
-              disabled={!motivo || enviando}
-              opacity={!motivo || enviando ? 0.6 : 1}
-              icon={rechazar.isPending ? <Spinner color="$primarioTexto" /> : undefined}
-              onPress={() => motivo && rechazar.mutate({ paramedicoId, motivo })}
-            >
-              <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">
-                No podemos ir
-              </Button.Text>
-            </BotonPrincipal>
-            <Button
-              height={52}
-              rounded={14}
-              bg="$superficie"
-              borderColor="$bordeFuerte"
-              disabled={enviando}
-              onPress={() => setEligiendoMotivo(false)}
-            >
-              <Button.Text color="$texto" fontSize={16} fontWeight="500">
-                Volver
-              </Button.Text>
-            </Button>
-          </YStack>
-        ) : (
-          <YStack gap={10}>
-            <BotonPrincipal
-              disabled={enviando}
-              opacity={enviando ? 0.6 : 1}
-              icon={confirmar.isPending ? <Spinner color="$primarioTexto" /> : undefined}
-              onPress={() => confirmar.mutate({ paramedicoId })}
-            >
-              <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">
-                Vamos
-              </Button.Text>
-            </BotonPrincipal>
-            <Button
-              height={52}
-              rounded={14}
-              bg="$superficie"
-              borderColor="$bordeFuerte"
-              disabled={enviando}
-              onPress={() => setEligiendoMotivo(true)}
-            >
-              <Button.Text color="$texto" fontSize={16} fontWeight="500">
-                No podemos ir
-              </Button.Text>
-            </Button>
-          </YStack>
-        )}
+        <YStack gap={10} px={16} pt={12} pb={margenes.bottom + 20}>
+          {eligiendoMotivo ? (
+            <>
+              <Button
+                height={56}
+                rounded={14}
+                borderWidth={0}
+                bg="$texto"
+                pressStyle={{ bg: '$textoSecundario' }}
+                disabled={!motivo || enviando}
+                opacity={!motivo || enviando ? 0.5 : 1}
+                icon={rechazar.isPending ? <Spinner color="$fondo" /> : undefined}
+                onPress={() => motivo && rechazar.mutate({ paramedicoId, motivo })}
+              >
+                <Button.Text color="$fondo" fontSize={17} fontWeight="600">
+                  Enviar motivo
+                </Button.Text>
+              </Button>
+              <Button chromeless height={44} disabled={enviando} onPress={() => setEligiendoMotivo(false)}>
+                <Button.Text color="$textoSecundario" fontSize={15} fontWeight="600" textDecorationLine="underline">
+                  Volver, sí podemos ir
+                </Button.Text>
+              </Button>
+            </>
+          ) : (
+            <>
+              <BotonPrincipal
+                height={60}
+                disabled={enviando}
+                opacity={enviando ? 0.6 : 1}
+                icon={
+                  confirmar.isPending ? (
+                    <Spinner color="$primarioTexto" />
+                  ) : (
+                    <Feather name="navigation" size={20} color={tema.primarioTexto?.val} />
+                  )
+                }
+                onPress={() => confirmar.mutate({ paramedicoId })}
+              >
+                <Button.Text color="$primarioTexto" fontSize={19} fontWeight="600">
+                  Vamos
+                </Button.Text>
+              </BotonPrincipal>
+              <Button
+                height={52}
+                rounded={14}
+                bg="$superficie"
+                borderColor="$bordeFuerte"
+                disabled={enviando}
+                onPress={() => setEligiendoMotivo(true)}
+              >
+                <Button.Text color="$texto" fontSize={16} fontWeight="600">
+                  No podemos ir
+                </Button.Text>
+              </Button>
+            </>
+          )}
+        </YStack>
       </Sheet.Frame>
     </Sheet>
+  )
+}
+
+function Dato({ titulo, valor }: { titulo: string; valor: string }) {
+  return (
+    <YStack flex={1} gap={2} px={12} py={10} rounded={12} bg="$fondo">
+      <Text color="$textoSecundario" fontSize={13}>
+        {titulo}
+      </Text>
+      <Text color="$texto" fontSize={16} lineHeight={21} fontWeight="600">
+        {valor}
+      </Text>
+    </YStack>
   )
 }

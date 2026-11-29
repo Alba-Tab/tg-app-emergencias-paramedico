@@ -10,11 +10,13 @@ type Props = {
   destacado?: boolean
   /** Lleva demasiado tiempo sin que nadie acuda: mismo tono de aviso que su tarjeta. */
   abandonado?: boolean
+  /** Su número en la lista del inicio. Sin número, el círculo muestra los afectados reportados. */
+  numero?: number
   onPress?: () => void
 }
 
-/** Círculo con los afectados reportados. Ámbar cuando la emergencia lleva demasiado tiempo sin unidades. */
-export function MarcadorIncidente({ incidente, destacado = false, abandonado = false, onPress }: Props) {
+/** Círculo con su número en la lista o, sin número, los afectados reportados. Ámbar cuando la emergencia lleva demasiado tiempo sin unidades. */
+export function MarcadorIncidente({ incidente, destacado = false, abandonado = false, numero, onPress }: Props) {
   const tamano = destacado ? 46 : 36
   return (
     <Marker
@@ -34,7 +36,7 @@ export function MarcadorIncidente({ incidente, destacado = false, abandonado = f
         justify="center"
       >
         <Text color="#FFFFFF" fontSize={destacado ? 17 : 14} fontWeight="600">
-          {incidente.cantidadAfectados ?? '?'}
+          {numero ?? incidente.cantidadAfectados ?? '?'}
         </Text>
       </YStack>
     </Marker>

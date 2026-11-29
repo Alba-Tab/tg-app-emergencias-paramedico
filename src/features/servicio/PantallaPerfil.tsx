@@ -3,7 +3,9 @@ import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, H1, Paragraph, Spinner, Text, XStack, YStack, useToastController } from 'tamagui'
 
+import { tipoUnidad } from '@/features/atencion/textos'
 import { mensajeDeError } from '@/shared/api/cliente'
+import { horaCorta } from '@/shared/formato/tiempo'
 import { Insignia } from '@/shared/ui/Insignia'
 
 import { cerrarSesionMutation, paramedicoGuardadoQuery, servicioActualQuery, terminarTurnoMutation } from './queries'
@@ -66,17 +68,19 @@ export function PantallaPerfil() {
           ) : null}
         </YStack>
 
-        <YStack gap={10} p={16} rounded={14} bg="$superficie" borderWidth={1} borderColor="$borde">
+        <YStack gap={8} p={16} rounded={16} bg="$superficie" borderWidth={1} borderColor="$borde">
           <XStack items="center" justify="space-between" gap={8}>
-            <Text fontSize={16} fontWeight="600" color="$texto">
+            <Text fontSize={18} fontWeight="600" fontFamily="$mono" color="$texto">
               {datos?.ambulancia?.placa ?? 'Sin unidad asignada'}
             </Text>
-            <Insignia tono={datos?.turno ? 'verde' : 'gris'}>{datos?.turno ? 'En turno' : 'Sin turno'}</Insignia>
+            <Insignia tono={datos?.turno ? 'verde' : 'gris'} conPunto>
+              {datos?.turno ? 'En turno' : 'Sin turno'}
+            </Insignia>
           </XStack>
           {datos?.turno ? (
-            <Text fontSize={13} color="$textoSecundario">
-              Desde las{' '}
-              {new Date(datos.turno.inicio).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+            <Text fontSize={14} color="$textoSecundario">
+              {datos.ambulancia ? `${tipoUnidad(datos.ambulancia.tipoUnidad)} · ` : ''}
+              {`Desde las ${horaCorta(datos.turno.inicio)}`}
             </Text>
           ) : (
             <Text fontSize={13} lineHeight={18} color="$textoSecundario">
