@@ -19,6 +19,8 @@ const ICONOS = {
 
 type Props = {
   incidenteId: number
+  /** Lo que dijeron al pedir ayuda. Mientras no hay resumen es lo único que se sabe, y se muestra en su lugar. */
+  reportado?: string[]
   /** Vuelve a leer el resumen en voz alta. `null` cuando no se lee: fuera de camino o sin resumen. */
   onRepetir?: (() => void) | null
 }
@@ -28,7 +30,7 @@ type Props = {
  * estimada. Es apoyo para prepararse en camino, no un diagnóstico ni un triaje. Lo demás (hallazgos, riesgos, lo
  * dudoso) queda en los detalles. Tiene que ser corta: comparte la hoja con el paso siguiente de la atención.
  */
-export function TarjetaLoQueSeSabe({ incidenteId, onRepetir = null }: Props) {
+export function TarjetaLoQueSeSabe({ incidenteId, reportado = [], onRepetir = null }: Props) {
   const tema = useTheme()
   const consulta = useResumenEnVivo(incidenteId)
   const ahora = useAhora()
@@ -68,6 +70,26 @@ export function TarjetaLoQueSeSabe({ incidenteId, onRepetir = null }: Props) {
   const resumen = datos?.resumen
   if (!datos || !resumen) {
     const archivos = datos ? textoEvidencias(datos.evidencias) : ''
+    // Sin resumen todavía: lo que contaron al pedir ayuda, y por qué falta el resumen.
+    if (reportado.length > 0) {
+      return (
+        <YStack gap={8}>
+          <Text color="$textoTenue" fontSize={12} fontWeight="600" letterSpacing={0.5}>
+            LO QUE REPORTARON
+          </Text>
+          {reportado.slice(0, 3).map((texto, indice) => (
+            <Text key={indice} color="$texto" fontSize={16} lineHeight={22} fontWeight="500">
+              {texto}
+            </Text>
+          ))}
+          <Text color="$textoSecundario" fontSize={13} lineHeight={18}>
+            {archivos
+              ? `El resumen IA de lo que mandaron (${archivos}) aparece aquí cuando esté listo.`
+              : 'El resumen IA aparece aquí cuando manden un audio o una foto.'}
+          </Text>
+        </YStack>
+      )
+    }
     return (
       <TextoDeEstado>
         {archivos
@@ -160,7 +182,15 @@ function textoActualidad(datos: ResumenIncidente, ahora: number): string {
  * P6 y P7: lo que se sabe en una fila que lleva al resumen completo. En el lugar y camino al hospital ya no se lee de
  * camino: basta la gravedad y lo más importante, y lo demás está a un toque.
  */
-export function FilaLoQueSeSabe({ incidenteId, onPress }: { incidenteId: number; onPress: () => void }) {
+export function FilaLoQueSeSabe({
+  incidenteId,
+  reportado = [],
+  onPress,
+}: {
+  incidenteId: number
+  reportado?: string[]
+  onPress: () => void
+}) {
   const tema = useTheme()
   const consulta = useResumenEnVivo(incidenteId)
   const resumen = consulta.data?.resumen
@@ -169,7 +199,7 @@ export function FilaLoQueSeSabe({ incidenteId, onPress }: { incidenteId: number;
     ? 'Lo que se sabe se ve mientras tu unidad lo atiende.'
     : consulta.isPending
       ? 'Cargando lo que se sabe…'
-      : (principal ?? 'Todavía no hay un resumen. Toca para ver lo que mandaron.')
+      : (principal ?? reportado[0] ?? 'Todavía no hay un resumen. Toca para ver lo que mandaron.')
 
   return (
     <XStack
