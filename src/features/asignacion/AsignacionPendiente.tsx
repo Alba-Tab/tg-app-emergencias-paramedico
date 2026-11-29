@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, H2, Label, Paragraph, RadioGroup, Sheet, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
 import { textoPersonasAfectadas } from '@/features/incidentes/cercania'
+import { EtiquetaPrioridad } from '@/features/incidentes/EtiquetaPrioridad'
+import { useIncidentesAbiertos } from '@/features/incidentes/incidentesAbiertos'
 import { direccionIncidenteQuery } from '@/features/incidentes/queries'
 import { usePosicionActual } from '@/features/posicion/posicionActual'
 import { mensajeDeError } from '@/shared/api/cliente'
@@ -12,20 +14,16 @@ import { distanciaEnMetros, formatearDistancia } from '@/shared/formato/distanci
 import { useAhora } from '@/shared/reloj/useAhora'
 import { BotonPrincipal } from '@/shared/ui/BotonPrincipal'
 
-import type { Asignacion, Prioridad } from './api'
-import { asignacionPendienteQuery, confirmarAsignacionMutation, rechazarAsignacionMutation } from './queries'
+import type { Asignacion } from './api'
+import {
+  asignacionPendienteQuery,
+  confirmarAsignacionMutation,
+  rechazarAsignacionMutation,
+  tiposDeSucesoQuery,
+} from './queries'
 
 /** Por que la tripulacion no puede ir. Se manda el texto: la central lo lee tal cual. */
 const MOTIVOS = ['La unidad tiene una falla', 'Estamos con otro paciente', 'No tenemos el equipo completo', 'Otro motivo']
-
-/** Lo que la norma le pide a la unidad segun la prioridad del caso. El color nunca va solo. */
-const TEXTO_DE_PRIORIDAD: Record<Prioridad, string> = {
-  ROJA: 'Prioridad roja: salir de inmediato',
-  AMARILLA: 'Prioridad amarilla: salir rápido',
-  VERDE: 'Prioridad verde',
-}
-
-const COLOR_DE_PRIORIDAD = { ROJA: '$primario', AMARILLA: '$enAtencion', VERDE: '$disponible' } as const
 
 type Props = {
   paramedicoId: number
@@ -52,6 +50,12 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
     direccionIncidenteQuery({ id: asignacion.incidenteId, latitud: asignacion.latitud, longitud: asignacion.longitud }),
   ).data
   const posicion = usePosicionActual()
+  const tipos = useQuery(tiposDeSucesoQuery()).data
+  const queTipo = tipos?.find((tipo) => tipo.codigo === asignacion.tipoSuceso)?.nombre ?? null
+  // La de la oferta es una foto del momento en que se ofreció; la del incidente en vivo puede haber subido después.
+  const { incidentes } = useIncidentesAbiertos()
+  const prioridad =
+    incidentes.find((incidente) => incidente.id === asignacion.incidenteId)?.prioridad ?? asignacion.prioridad
   const distancia = posicion ? formatearDistancia(distanciaEnMetros(posicion, asignacion)) : null
   const confirmar = useMutation(confirmarAsignacionMutation(queryClient))
   const rechazar = useMutation(rechazarAsignacionMutation(queryClient))
@@ -174,15 +178,16 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
 
               {/* P2: lo que se sabe del caso antes de aceptar, en su propia tarjeta. El tipo de suceso llega como código. */}
               <YStack gap={12} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
-                {asignacion.prioridad ? (
-                  <XStack self="flex-start" items="center" gap={8} px={12} py={8} rounded={999} bg={COLOR_DE_PRIORIDAD[asignacion.prioridad]}>
-                    <XStack width={8} height={8} rounded={999} bg="$primarioTexto" />
-                    <Text color="$primarioTexto" fontSize={15} lineHeight={20} fontWeight="600">
-                      {TEXTO_DE_PRIORIDAD[asignacion.prioridad]}
-                    </Text>
-                  </XStack>
-                ) : null}
-                <XStack>
+                {prioridad ? (
+                  <EtiquetaPrioridad prioridad={prioridad} />
+                ) : (
+                  // Sin prioridad todavía: el protocolo la fija con lo que conteste el ciudadano, y llega sola.
+                  <Text color="$textoSecundario" fontSize={14} lineHeight={20}>
+                    Prioridad sin definir: la central la fija con lo que conteste quien pidió ayuda.
+                  </Text>
+                )}
+                <XStack gap={8}>
+                  {queTipo ? <Dato titulo="Qué pasó" valor={queTipo} /> : null}
                   <Dato titulo="Personas" valor={textoPersonasAfectadas(asignacion.cantidadAfectados ?? undefined)} />
                 </XStack>
                 <XStack gap={10} px={14} py={12} rounded={12} bg="$fondo">

@@ -1,7 +1,9 @@
 import type React from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
+import type { Prioridad } from '@/features/asignacion/api'
 import { textoOtrasUnidades } from '@/features/incidentes/cercania'
+import { EtiquetaPrioridad } from '@/features/incidentes/EtiquetaPrioridad'
 import type { Distancia } from '@/shared/formato/distancia'
 import { horaCorta } from '@/shared/formato/tiempo'
 
@@ -16,6 +18,8 @@ type Props = {
   distancia: Distancia | null
   /** Con el paciente a bordo en una emergencia: a cuánto queda el centro de salud más cercano. */
   distanciaAlCentro?: Distancia | null
+  /** La del incidente en vivo: puede aparecer o subir durante la atención, con lo que va contestando el ciudadano. */
+  prioridad?: Prioridad
   unidadesAcudiendo: number
   /** Botones a la derecha, como "Más opciones": van dentro del encabezado y no flotan sobre el mapa. */
   acciones?: React.ReactNode
@@ -31,6 +35,7 @@ export function TarjetaDeAtencion({
   referencia,
   distancia,
   distanciaAlCentro = null,
+  prioridad,
   unidadesAcudiendo,
   acciones,
 }: Props) {
@@ -100,6 +105,11 @@ export function TarjetaDeAtencion({
           <Text color="#D4D4D8" fontSize={13} numberOfLines={1}>
             {detalle}
           </Text>
+        ) : null}
+        {prioridad ? (
+          <YStack pt={4}>
+            <EtiquetaPrioridad prioridad={prioridad} compacta />
+          </YStack>
         ) : null}
       </YStack>
 

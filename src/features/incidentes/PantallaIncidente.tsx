@@ -19,6 +19,7 @@ import { estaAbandonado } from './abandono'
 import type { IncidenteAbierto } from './api'
 import { textoPersonasAfectadas, textoUnidadesEnCamino } from './cercania'
 import { tituloDelLugar } from './direcciones'
+import { EtiquetaPrioridad } from './EtiquetaPrioridad'
 import { useIncidentesAbiertos } from './incidentesAbiertos'
 import { MarcadorIncidente } from './MarcadorIncidente'
 import { direccionIncidenteQuery } from './queries'
@@ -129,6 +130,8 @@ function DetalleIncidente({ incidente, acciones }: { incidente: IncidenteAbierto
           </YStack>
 
           {/* Lo decisivo arriba del todo: si ya va alguien y cuántos afectados hay (PB-03 R2). */}
+          {incidente.prioridad ? <EtiquetaPrioridad prioridad={incidente.prioridad} /> : null}
+
           <XStack gap={12} px={14} py={14} rounded={14} bg="$fondo">
             <XStack flex={1} items="center" gap={8}>
               <Feather name="truck" size={18} color={tema.textoSecundario?.val} />
