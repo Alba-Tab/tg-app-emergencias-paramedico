@@ -22,6 +22,7 @@ import {
 import { leerPosicionActual, usePosicionActual } from '@/features/posicion/posicionActual'
 import { paramedicoGuardadoQuery } from '@/features/servicio/queries'
 import { ErrorApi, mensajeDeError } from '@/shared/api/cliente'
+import { distanciaEnMetros, formatearDistancia } from '@/shared/formato/distancia'
 import { BotonPrincipal } from '@/shared/ui/BotonPrincipal'
 import { MantenerPresionado } from '@/shared/ui/MantenerPresionado'
 import { PantallaDeEstado } from '@/shared/ui/PantallaDeEstado'
@@ -78,7 +79,8 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
   const toast = useToastController()
   const centros = useQuery(centrosSaludQuery())
   const entregar = useMutation(entregarMutation(queryClient))
-  const sinPosicion = usePosicionActual() === null
+  const posicion = usePosicionActual()
+  const sinPosicion = posicion === null
   const traslado = atencion.traslado
   const centroDelTraslado = traslado?.centroSaludDestinoId ?? null
 
@@ -95,17 +97,25 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
 
   // El centro del traslado se ve elegido aunque el catálogo todavía no haya llegado, o no lo traiga.
   const faltaEnElCatalogo = centroDelTraslado !== null && !centros.data?.some((centro) => centro.id === centroDelTraslado)
+  // Con la posición, los centros van del más cercano al más lejano y cada uno dice a cuánto queda.
+  const porCercania = (centros.data ?? [])
+    .map((centro) => ({ centro, metros: posicion ? distanciaEnMetros(posicion, centro) : null }))
+    .sort((a, b) => (a.metros ?? 0) - (b.metros ?? 0))
   const opciones = [
     ...(faltaEnElCatalogo
       ? [{ valor: String(centroDelTraslado), titulo: traslado?.centroSaludDestino ?? 'Destino del traslado', detalle: null }]
       : []),
-    ...(centros.data ?? []).map((centro) => ({
+    ...porCercania.map(({ centro, metros }, indice) => ({
       valor: String(centro.id),
       titulo: centro.nombre,
-      detalle: centro.direccion,
+      detalle:
+        metros === null
+          ? centro.direccion
+          : `A ${formatearDistancia(metros).valor} ${formatearDistancia(metros).unidad} de ti${indice === 0 ? ' · el más cercano' : ''}`,
     })),
     { valor: OTRO_DESTINO, titulo: 'Otro destino', detalle: null },
   ]
+  const esOtro = destino === OTRO_DESTINO
 
   /** Como en la atención: tras un 409 se vuelve a consultar, y si ya no es de la unidad lo dice su aviso. */
   function avisarError(error: unknown) {
@@ -126,7 +136,8 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
     if (!ubicacion) {
       return
     }
-    const texto = descripcion.trim()
+    // La descripción es la del otro destino: con un centro elegido no viaja.
+    const texto = esOtro ? descripcion.trim() : ''
     return entregar
       .mutateAsync({
         paramedicoId,
@@ -179,8 +190,8 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
           </XStack>
 
           <YStack gap={10}>
-            <Text color="$texto" fontSize={14} fontWeight="600">
-              Destino
+            <Text color="$textoTenue" fontSize={12} fontWeight="600" letterSpacing={0.5}>
+              DESTINO
             </Text>
 
             {centros.isPending ? (
@@ -210,7 +221,7 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
                     rounded={14}
                     borderWidth={elegido ? 2 : 1}
                     borderColor={elegido ? '$primario' : '$borde'}
-                    bg="$superficie"
+                    bg={elegido ? '$primarioTinte' : '$superficie'}
                     onPress={() => setDestino(opcion.valor)}
                   >
                     <RadioGroup.Item value={opcion.valor} id={id} size="$4" borderColor={elegido ? '$primario' : '$bordeFuerte'}>
@@ -225,33 +236,39 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
                           {opcion.detalle}
                         </Text>
                       ) : null}
+                      {opcion.valor === OTRO_DESTINO && elegido ? (
+                        <TextArea
+                          mt={8}
+                          value={descripcion}
+                          onChangeText={setDescripcion}
+                          placeholder="Ej.: casa del paciente"
+                          placeholderTextColor="$textoTenue"
+                          maxLength={LARGO_MAXIMO_DESCRIPCION}
+                          minH={52}
+                          rounded={12}
+                          fontSize={15}
+                          bg="$superficie"
+                          borderColor="$borde"
+                          aria-label="Descripción del destino"
+                          autoFocus={!descripcion}
+                        />
+                      ) : null}
                     </YStack>
                   </XStack>
                 )
               })}
             </RadioGroup>
-
-            <TextArea
-              value={descripcion}
-              onChangeText={setDescripcion}
-              placeholder="Descripción del destino (opcional). Ej.: casa del paciente"
-              placeholderTextColor="$textoTenue"
-              maxLength={LARGO_MAXIMO_DESCRIPCION}
-              minH={52}
-              rounded={12}
-              fontSize={15}
-              bg="$superficie"
-              borderColor="$borde"
-              aria-label="Descripción del destino"
-            />
           </YStack>
         </ScrollView>
 
         {/* Último hito irreversible del servicio: se confirma sosteniendo, igual que la llegada y la recogida. */}
         <YStack px={20} pt={12} gap={10}>
-          <Paragraph color="$textoSecundario" fontSize={14} lineHeight={20}>
-            Se registra tu ubicación actual como punto de entrega.
-          </Paragraph>
+          <XStack items="center" gap={8}>
+            <Feather name="map-pin" size={16} color={tema.textoSecundario?.val} />
+            <Paragraph flex={1} color="$textoSecundario" fontSize={14} lineHeight={20}>
+              Tu ubicación actual queda como punto de entrega. Después liberas la unidad para otra emergencia.
+            </Paragraph>
+          </XStack>
           <MantenerPresionado
             texto="Mantén presionado: entregado"
             apagado={sinPosicion}
