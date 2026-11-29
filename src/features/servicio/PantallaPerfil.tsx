@@ -3,6 +3,7 @@ import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, H1, Paragraph, Spinner, Text, XStack, YStack, useToastController } from 'tamagui'
 
+import { tipoUnidad } from '@/features/atencion/textos'
 import { mensajeDeError } from '@/shared/api/cliente'
 import { horaCorta } from '@/shared/formato/tiempo'
 import { Insignia } from '@/shared/ui/Insignia'
@@ -78,7 +79,7 @@ export function PantallaPerfil() {
           </XStack>
           {datos?.turno ? (
             <Text fontSize={14} color="$textoSecundario">
-              {datos.ambulancia ? `${datos.ambulancia.tipoUnidad} · ` : ''}
+              {datos.ambulancia ? `${tipoUnidad(datos.ambulancia.tipoUnidad)} · ` : ''}
               {`Desde las ${horaCorta(datos.turno.inicio)}`}
             </Text>
           ) : (

@@ -19,7 +19,8 @@ export function BotonDemo() {
     <Button
       position="absolute"
       l={12}
-      t={height * 0.45}
+      // A la altura del mapa, que ahora va arriba en el inicio y camino al lugar: ahí no tapa texto.
+      t={height * 0.25}
       width={44}
       height={44}
       p={0}
