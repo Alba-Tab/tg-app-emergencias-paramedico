@@ -21,8 +21,16 @@ export type Asignacion = {
   prioridad: Prioridad | null
 }
 
+/** `TipoDeSucesoResponse` del backend: un tipo del protocolo vigente de la central. */
+export type TipoDeSuceso = {
+  codigo: string
+  nombre: string
+}
+
 /** La unidad no viaja en la peticion: es la del turno abierto del paramedico. */
 export const asignacionApi = {
+  /** El catálogo del protocolo vigente: la oferta trae el tipo como código, y su nombre sale de aquí. */
+  tiposDeSuceso: (signal?: AbortSignal) => api.get<TipoDeSuceso[]>('/formulario/tipos', { signal }),
   /** 204 cuando la unidad no tiene nada esperando respuesta. */
   pendiente: async (signal?: AbortSignal) =>
     (await api.get<Asignacion | undefined>('/paramedicos/actual/oferta', { signal })) ?? null,

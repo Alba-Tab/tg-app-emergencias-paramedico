@@ -1,3 +1,4 @@
+import type { Prioridad } from '@/features/asignacion/api'
 import type { Atencion } from '@/features/atencion/api'
 import { api, ErrorApi } from '@/shared/api/cliente'
 
@@ -14,6 +15,8 @@ export type IncidenteAbierto = {
   cantidadAfectados?: number
   descripciones: string[]
   unidadesAcudiendo: number
+  /** La fija el protocolo con lo que contestó el ciudadano: no viene mientras ninguna condición la marcó. */
+  prioridad?: Prioridad
   actualizadoEn: string
 }
 

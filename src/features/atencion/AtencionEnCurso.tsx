@@ -524,6 +524,7 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
           distancia={distancia}
           unidadesAcudiendo={enVivo?.unidadesAcudiendo ?? 1}
           distanciaAlCentro={distanciaAlCentro}
+          prioridad={enVivo?.prioridad}
           acciones={
             // Cancelar es lo único que trae el menú: si no se puede cancelar, no hay menú que abrir.
             sePuedeCancelar ? (

@@ -8,6 +8,7 @@ import { duracionDesde } from '@/shared/formato/tiempo'
 import { estaAbandonado } from './abandono'
 import { textoUnidadesEnCamino, type IncidenteCercano } from './cercania'
 import { tituloDelLugar } from './direcciones'
+import { EtiquetaPrioridad } from './EtiquetaPrioridad'
 import { direccionIncidenteQuery } from './queries'
 
 type Props = IncidenteCercano & {
@@ -94,6 +95,7 @@ export function TarjetaIncidente({ incidente, distanciaM, numero, ahora, selecci
           </Paragraph>
         ) : null}
         <XStack flexWrap="wrap" gap={6}>
+          {incidente.prioridad ? <EtiquetaPrioridad prioridad={incidente.prioridad} compacta /> : null}
           {personas == null ? null : <Chip texto={personas === 1 ? '1 persona' : `${personas} personas`} />}
           {incidente.unidadesAcudiendo === 0 ? (
             <Chip
