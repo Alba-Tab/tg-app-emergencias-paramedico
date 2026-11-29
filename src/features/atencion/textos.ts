@@ -37,6 +37,11 @@ export const TEXTO_TIPO_UNIDAD: Record<TipoUnidad, string> = {
   III: 'Tipo III',
 }
 
+/** La ambulancia trae su tipo como texto libre: si es uno conocido se nombra como en el resto de la app. */
+export function tipoUnidad(tipo: string): string {
+  return TEXTO_TIPO_UNIDAD[tipo as TipoUnidad] ?? tipo
+}
+
 /**
  * Cómo se cuenta un desenlace ya ocurrido. No son los mismos textos que los diálogos: ahí son opciones que el
  * paramédico elige en primera persona ("Lo atendí acá") y acá es el registro de lo que pasó, que se lee después.

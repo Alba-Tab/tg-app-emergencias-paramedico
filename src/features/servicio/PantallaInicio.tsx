@@ -6,6 +6,7 @@ import { Button, Text, XStack, YStack } from 'tamagui'
 import { AsignacionPendiente } from '@/features/asignacion/AsignacionPendiente'
 import { AtencionEnCurso } from '@/features/atencion/AtencionEnCurso'
 import { atencionActivaQuery } from '@/features/atencion/queries'
+import { tipoUnidad } from '@/features/atencion/textos'
 import { BotonDemo } from '@/features/demo/BotonDemo'
 import { DEMO } from '@/features/demo/bandera'
 import { MapaDeIncidentes } from '@/features/incidentes/MapaDeIncidentes'
@@ -87,7 +88,7 @@ export function PantallaInicio() {
               {ambulancia.placa}
             </Text>
             <Text color="$textoSecundario" fontSize={14} numberOfLines={1}>
-              {`${datosParamedico.nombreCompleto} · ${ambulancia.tipoUnidad}`}
+              {`${datosParamedico.nombreCompleto} · ${tipoUnidad(ambulancia.tipoUnidad)}`}
             </Text>
           </YStack>
           <EstadoAmbulancia estado={ambulancia.estado} />
