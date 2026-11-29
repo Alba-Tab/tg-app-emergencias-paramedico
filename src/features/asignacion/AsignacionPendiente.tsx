@@ -6,7 +6,9 @@ import { Button, H2, Label, Paragraph, RadioGroup, Sheet, Spinner, Text, XStack,
 
 import { textoPersonasAfectadas } from '@/features/incidentes/cercania'
 import { direccionIncidenteQuery } from '@/features/incidentes/queries'
+import { usePosicionActual } from '@/features/posicion/posicionActual'
 import { mensajeDeError } from '@/shared/api/cliente'
+import { distanciaEnMetros, formatearDistancia } from '@/shared/formato/distancia'
 import { useAhora } from '@/shared/reloj/useAhora'
 import { BotonPrincipal } from '@/shared/ui/BotonPrincipal'
 
@@ -49,6 +51,8 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
   const direccion = useQuery(
     direccionIncidenteQuery({ id: asignacion.incidenteId, latitud: asignacion.latitud, longitud: asignacion.longitud }),
   ).data
+  const posicion = usePosicionActual()
+  const distancia = posicion ? formatearDistancia(distanciaEnMetros(posicion, asignacion)) : null
   const confirmar = useMutation(confirmarAsignacionMutation(queryClient))
   const rechazar = useMutation(rechazarAsignacionMutation(queryClient))
   const enviando = confirmar.isPending || rechazar.isPending
@@ -90,15 +94,12 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
               aria-live="polite"
             >
               <Text color="$primarioTexto" fontSize={26} fontWeight="600" fontFamily="$mono">
-                {segundos}
-              </Text>
-              <Text color="$primarioTexto" fontSize={12} fontWeight="600" mt={-4}>
-                seg
+                {`${segundos} s`}
               </Text>
             </YStack>
             <YStack flex={1} gap={4}>
               <Text color="$primarioTexto" fontSize={14} fontWeight="600" opacity={0.9}>
-                {segundos > 0 ? `Tienes ${segundos} s para contestar` : 'Se acabó el tiempo: pasa a otra unidad'}
+                {segundos > 0 ? 'Nueva asignación · contesta a tiempo' : 'Se acabó el tiempo: pasa a otra unidad'}
               </Text>
               <H2 color="$primarioTexto" fontSize={25} lineHeight={30} fontWeight="600">
                 {eligiendoMotivo ? '¿Por qué no pueden ir?' : 'Te asignaron una emergencia'}
@@ -162,26 +163,29 @@ function Aviso({ paramedicoId, asignacion }: Props & { asignacion: Asignacion })
                   </YStack>
                 </XStack>
                 <XStack gap={8}>
+                  <Dato titulo="En línea recta" valor={distancia ? `${distancia.valor} ${distancia.unidad}` : 'Sin tu ubicación'} />
                   <Dato titulo="Llegada" valor={asignacion.minutosDeLlegada != null ? `A unos ${asignacion.minutosDeLlegada} min` : 'Sin calcular'} />
-                  <Dato titulo="Personas" valor={textoPersonasAfectadas(asignacion.cantidadAfectados ?? undefined)} />
                 </XStack>
               </YStack>
 
-              {asignacion.prioridad ? (
-                <XStack self="flex-start" items="center" gap={8} px={12} py={8} rounded={999} bg={COLOR_DE_PRIORIDAD[asignacion.prioridad]}>
-                  <XStack width={8} height={8} rounded={999} bg="$primarioTexto" />
-                  <Text color="$primarioTexto" fontSize={15} lineHeight={20} fontWeight="600">
-                    {TEXTO_DE_PRIORIDAD[asignacion.prioridad]}
-                  </Text>
+              {/* P2: lo que se sabe del caso antes de aceptar, en su propia tarjeta. El tipo de suceso llega como código. */}
+              <YStack gap={12} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+                {asignacion.prioridad ? (
+                  <XStack self="flex-start" items="center" gap={8} px={12} py={8} rounded={999} bg={COLOR_DE_PRIORIDAD[asignacion.prioridad]}>
+                    <XStack width={8} height={8} rounded={999} bg="$primarioTexto" />
+                    <Text color="$primarioTexto" fontSize={15} lineHeight={20} fontWeight="600">
+                      {TEXTO_DE_PRIORIDAD[asignacion.prioridad]}
+                    </Text>
+                  </XStack>
+                ) : null}
+                <Dato titulo="Personas" valor={textoPersonasAfectadas(asignacion.cantidadAfectados ?? undefined)} />
+                <XStack gap={10} px={14} py={12} rounded={12} bg="$fondo">
+                  <Feather name="lock" size={16} color={tema.textoSecundario?.val} style={{ marginTop: 2 }} />
+                  <Paragraph flex={1} color="$textoSecundario" fontSize={14} lineHeight={20}>
+                    El resumen IA y las evidencias se abren cuando aceptas.
+                  </Paragraph>
                 </XStack>
-              ) : null}
-
-              <XStack gap={10} px={14} py={12} rounded={12} bg="$fueraServicioTinte">
-                <Feather name="info" size={18} color={tema.fueraServicioTexto?.val} style={{ marginTop: 1 }} />
-                <Paragraph flex={1} color="$fueraServicioTexto" fontSize={14} lineHeight={20}>
-                  El resumen IA y las evidencias se abren cuando aceptas.
-                </Paragraph>
-              </XStack>
+              </YStack>
             </>
           )}
 
