@@ -24,6 +24,14 @@ export const asignacionPendienteQuery = (paramedicoId: number) =>
     staleTime: 0,
   })
 
+/** Cambia solo cuando la central publica otro protocolo: con pedirlo una vez por sesión alcanza. */
+export const tiposDeSucesoQuery = () =>
+  queryOptions({
+    queryKey: ['tipos-de-suceso'] as const,
+    queryFn: ({ signal }) => asignacionApi.tiposDeSuceso(signal),
+    staleTime: Infinity,
+  })
+
 /** La tripulacion confirma que va: nace la atencion, igual que al tomar un incidente. */
 export const confirmarAsignacionMutation = (queryClient: QueryClient) =>
   mutationOptions({
