@@ -184,9 +184,10 @@ export function BarraDeHitos({ atencion }: { atencion: Atencion }) {
             <YStack height={5} rounded={999} bg={cumplido ? '$disponible' : enMarcha ? '$enAtencion' : '$borde'} />
             <Text
               color={cumplido ? '$texto' : enMarcha ? '$enAtencionTexto' : '$textoSecundario'}
-              fontSize={12}
+              fontSize={11}
               fontWeight={cumplido || enMarcha ? '600' : '400'}
               numberOfLines={1}
+              adjustsFontSizeToFit
             >
               {texto}
             </Text>
