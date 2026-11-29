@@ -1,20 +1,18 @@
 import Feather from '@expo/vector-icons/Feather'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, useColorScheme, useWindowDimensions } from 'react-native'
-import MapView from 'react-native-maps'
+import MapView, { Marker } from 'react-native-maps'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Paragraph, Text, XStack, YStack, useTheme, useToastController } from 'tamagui'
 
-import { SeccionEvidencias } from '@/features/evidencias/SeccionEvidencias'
 import { tituloDelLugar } from '@/features/incidentes/direcciones'
 import { useIncidentesAbiertos } from '@/features/incidentes/incidentesAbiertos'
 import { MarcadorIncidente } from '@/features/incidentes/MarcadorIncidente'
 import { direccionIncidenteQuery } from '@/features/incidentes/queries'
 import { leerPosicionActual, usePosicionActual } from '@/features/posicion/posicionActual'
 import { useMarcarAtencionEnPantalla } from '@/features/resumen/incidenteEnPantalla'
-import { SeccionResumen } from '@/features/resumen/SeccionResumen'
 import { TarjetaLoQueSeSabe } from '@/features/resumen/TarjetaLoQueSeSabe'
 import { useLectura } from '@/features/voz/useLectura'
 import { ErrorApi, mensajeDeError } from '@/shared/api/cliente'
@@ -40,12 +38,13 @@ import { EsperaDelPaciente } from './EsperaDelPaciente'
 import { MarcadorDeTraslado } from './MarcadorDeTraslado'
 import { PanelDeTraslado } from './PanelDeTraslado'
 import { DialogoSinTraslado } from './DialogoSinTraslado'
-import { HitosAtencion } from './HitosAtencion'
+import { HitosEnLinea } from './HitosAtencion'
 import { MenuAtencion } from './MenuAtencion'
 import { TarjetaDeAtencion } from './TarjetaDeAtencion'
 import { AVISO_YA_LIBERADA } from './textos'
 import {
   cancelarAtencionMutation,
+  centrosSaludQuery,
   cerrarSinTrasladoMutation,
   direccionDelPuntoQuery,
   liberarMutation,
@@ -70,15 +69,8 @@ const MENSAJES_CANCELACION: Record<MotivoCancelacionPropio, string> = {
   OTRO: 'Tu ambulancia vuelve a estar disponible.',
 }
 
-/** Hasta qué parte del alto de la pantalla crecen los detalles abiertos; lo que no entra se desplaza. */
-const FRACCION_DETALLES = 0.4
-
-/**
- * Lo mismo para lo que se sabe del incidente, que está siempre a la vista. Con esa tarjeta, los detalles abiertos se
- * achican: entre las dos no tienen que empujar el paso siguiente fuera de la pantalla.
- */
+/** Hasta qué parte del alto de la pantalla crece lo que se sabe del incidente sobre el mapa; lo que no entra se desplaza. */
 const FRACCION_LO_QUE_SE_SABE = 0.3
-const FRACCION_DETALLES_CON_LO_QUE_SE_SABE = 0.28
 
 /**
  * A partir de esta distancia al incidente, o al origen de un traslado, se recuerda cuánto falta antes de marcar la
@@ -100,7 +92,6 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
   const posicion = usePosicionActual()
   const ahora = useAhora()
   const { incidentes } = useIncidentesAbiertos()
-  const [detallesAbiertos, setDetallesAbiertos] = useState(false)
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [cancelando, setCancelando] = useState(false)
   const [devolviendo, setDevolviendo] = useState(false)
@@ -329,10 +320,8 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
   const conPaciente = [atencion.nombrePaciente, atencion.documentoPaciente].filter(Boolean).join(' · ')
   // En un traslado se sabe quién viaja desde antes de salir: no hay paciente que anotar.
   const seAnotaPaciente = atencion.traslado === null
-  const descripciones = incidente?.descripciones ?? []
   // Un traslado no tiene resumen: lo que se sabe de él ya está en su panel.
   const incidenteConResumen = atencion.traslado || atencion.incidenteId === null ? null : atencion.incidenteId
-  const fraccionDetalles = incidenteConResumen === null ? FRACCION_DETALLES : FRACCION_DETALLES_CON_LO_QUE_SE_SABE
   // El push de un resumen nuevo de este incidente no suena con la atención a la vista: el resumen ya se ve acá.
   useMarcarAtencionEnPantalla(incidenteConResumen)
   // En camino nadie lee una pantalla: el resumen se lee en voz, como lo pasaría la central por radio.
@@ -341,25 +330,141 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
     placa: atencion.placa,
     enCamino: atencion.estado === 'EN_CAMINO',
   })
+  // En una emergencia el destino se elige al entregar: camino a él se muestran los centros de salud del catálogo.
+  const conPacienteABordo = atencion.estado === 'PACIENTE_RECOGIDO' && atencion.traslado === null
+  const centrosCercanos =
+    useQuery({ ...centrosSaludQuery(), enabled: conPacienteABordo }).data ?? []
+
+  const esperandoEnElLugar = atencion.estado === 'EN_EL_LUGAR'
+  const terminada = atencion.estado === 'PACIENTE_ENTREGADO' || atencion.estado === 'SIN_TRASLADO'
+  // El mapa importa mientras se maneja: al lugar, y con el paciente a bordo, al destino. En el lugar y al cerrar, no.
+  const conMapa = !esperandoEnElLugar && !terminada
+
+  const avisoCancelaron =
+    atencion.emisoresCancelaron && !terminada ? (
+      // Retirar el pedido no corta el viaje: la decisión de seguir o volverse es de la unidad.
+      <XStack gap={10} px={14} py={12} rounded={14} borderWidth={1} borderColor="$enAtencion" bg="$enAtencionTinte">
+        <Feather name="alert-triangle" size={20} color={tema.enAtencionTexto?.val} />
+        <YStack flex={1} gap={2}>
+          <Text color="$enAtencionTexto" fontSize={15} lineHeight={21} fontWeight="600">
+            Quien avisó dice que ya no necesita la ambulancia
+          </Text>
+          <Paragraph color="$texto" fontSize={14} lineHeight={20}>
+            Tú decides si sigues o te vuelves.
+          </Paragraph>
+        </YStack>
+      </XStack>
+    ) : null
+
+  const loQueSeSabe =
+    incidenteConResumen === null ? null : (
+      <YStack rounded={14} bg="$fondo" overflow="hidden">
+        <ScrollView
+          style={{ maxHeight: altoPantalla * (conMapa ? FRACCION_LO_QUE_SE_SABE : 0.45) }}
+          contentContainerStyle={{ padding: 14 }}
+        >
+          <TarjetaLoQueSeSabe incidenteId={incidenteConResumen} onRepetir={repetirLectura} />
+        </ScrollView>
+      </YStack>
+    )
+
+  const tareaPaciente = (pendiente: boolean) =>
+    seAnotaPaciente ? (
+      <Tarea
+        texto={conPaciente || (pendiente ? 'Falta anotar al paciente' : 'Datos del paciente · opcional')}
+        destacada={pendiente && !conPaciente}
+        accion={conPaciente ? 'Editar' : 'Agregar'}
+        onPress={() => router.push('/atencion/paciente')}
+      />
+    ) : null
+
+  const verTodo = (
+    <Button
+      height={48}
+      rounded={12}
+      bg="$fondo"
+      borderWidth={0}
+      iconAfter={<Feather name="chevron-right" size={18} color={tema.texto?.val} />}
+      onPress={() => router.push('/atencion/detalle' as Href)}
+    >
+      <Button.Text color="$texto" fontSize={15} fontWeight="600">
+        {atencion.traslado ? 'Ver el traslado y sus hitos' : 'Ver todo: resumen IA y evidencias'}
+      </Button.Text>
+    </Button>
+  )
+
+  // El paso que toca marcar, siempre abajo y a la vista. Lo demás va encima, y si no entra, se desplaza.
+  const accionPrincipal =
+    atencion.estado === 'EN_CAMINO' ? (
+      <YStack gap={6}>
+        {avisoDeDistancia ? (
+          <Paragraph color="$textoSecundario" fontSize={14} lineHeight={20} text="center">
+            {avisoDeDistancia}
+          </Paragraph>
+        ) : null}
+        <MantenerPresionado
+          texto={atencion.traslado ? 'Mantén presionado: llegué al origen' : 'Mantén presionado: llegué'}
+          apagado={sinPosicion}
+          textoApagado="Esperando tu ubicación para poder marcar la llegada"
+          onCompletar={marcarLlegada}
+        />
+      </YStack>
+    ) : esperandoEnElLugar ? (
+      <MantenerPresionado
+        texto="Mantén presionado: paciente a bordo"
+        apagado={sinPosicion}
+        textoApagado="Esperando tu ubicación para poder marcar la recogida"
+        onCompletar={marcarRecogida}
+      />
+    ) : atencion.estado === 'PACIENTE_RECOGIDO' ? (
+      <MantenerPresionado
+        texto="Mantén presionado: llegué al destino"
+        apagado={sinPosicion}
+        textoApagado="Esperando tu ubicación para poder marcar la llegada"
+        onCompletar={marcarLlegadaAlHospital}
+      />
+    ) : atencion.estado === 'EN_HOSPITAL' ? (
+      <BotonPrincipal onPress={() => router.push('/atencion/entrega')}>
+        <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">
+          Entregar al paciente
+        </Button.Text>
+      </BotonPrincipal>
+    ) : (
+      // El caso terminó, pero la unidad sigue tomada hasta que se libera: entregar no es quedar libre.
+      <MantenerPresionado texto="Mantén presionado: ya estoy disponible" onCompletar={liberar} />
+    )
+
+  const enlacesDelLugar = esperandoEnElLugar ? (
+    <YStack>
+      {atencion.traslado ? (
+        <>
+          {/* Avisado que no estaba listo, el botón deja lugar a la espera en curso, que dice hasta cuándo. */}
+          {atencion.horaAvisoNoListo === null ? (
+            <Button chromeless height={48} disabled={noListo.isPending} onPress={() => avisarPacienteNoListo()}>
+              <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
+                El paciente no está listo
+              </Button.Text>
+            </Button>
+          ) : null}
+          <Button chromeless height={48} onPress={abrirUnidadNoCorresponde}>
+            <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
+              La unidad no corresponde
+            </Button.Text>
+          </Button>
+        </>
+      ) : null}
+      {/* No trasladar es un desenlace normal, no una cancelación: va a la vista, no escondido en el menú. */}
+      <Button chromeless height={48} onPress={() => abrirCierreSinTraslado(null)}>
+        <Button.Text color="$textoSecundario" fontSize={15} fontWeight="600" textDecorationLine="underline">
+          Terminar sin trasladar
+        </Button.Text>
+      </Button>
+    </YStack>
+  ) : null
 
   return (
     <YStack flex={1} bg="$fondo">
-      <MapView
-        ref={mapa}
-        style={StyleSheet.absoluteFill}
-        initialRegion={regionInicial}
-        showsUserLocation
-        showsMyLocationButton={false}
-        toolbarEnabled={false}
-        rotateEnabled={false}
-        pitchEnabled={false}
-        userInterfaceStyle={esquema}
-      >
-        {incidente ? <MarcadorIncidente incidente={incidente} destacado /> : null}
-        {punto ? <MarcadorDeTraslado key={punto.tipo} punto={punto} /> : null}
-      </MapView>
-
-      <YStack position="absolute" t={margenes.top + 12} l={16} r={16}>
+      <YStack pt={margenes.top} bg="#18181B">
         <TarjetaDeAtencion
           atencion={atencion}
           lugar={lugar}
@@ -367,252 +472,122 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
           distancia={distancia}
           unidadesAcudiendo={enVivo?.unidadesAcudiendo ?? 1}
           ahora={ahora}
+          acciones={
+            // Cancelar es lo único que trae el menú: si no se puede cancelar, no hay menú que abrir.
+            sePuedeCancelar ? (
+              <Button
+                width={48}
+                height={48}
+                p={0}
+                rounded={12}
+                bg="#27272A"
+                borderColor="#3F3F46"
+                aria-label="Más opciones"
+                onPress={() => setMenuAbierto(true)}
+              >
+                <Feather name="more-vertical" size={20} color="#FFFFFF" />
+              </Button>
+            ) : null
+          }
         />
       </YStack>
 
-      <YStack
-        position="absolute"
-        b={0}
-        l={0}
-        r={0}
-        gap={12}
-        px={16}
-        pt={12}
-        pb={margenes.bottom + 16}
-        borderTopLeftRadius={22}
-        borderTopRightRadius={22}
-        bg="$superficie"
-        shadowColor="#000000"
-        shadowOpacity={0.1}
-        shadowRadius={24}
-        shadowOffset={{ width: 0, height: -8 }}
-        elevation={12}
-      >
-        <YStack self="center" width={40} height={5} rounded={999} bg="$bordeFuerte" />
-
-        {/* Retirar el pedido no corta el viaje: la decisión de seguir o volverse es de la unidad. */}
-        {atencion.emisoresCancelaron && atencion.estado !== 'PACIENTE_ENTREGADO' && atencion.estado !== 'SIN_TRASLADO' ? (
-          <XStack gap={10} px={14} py={12} rounded={14} borderWidth={1} borderColor="$enAtencion" bg="$enAtencionTinte">
-            <Feather name="alert-triangle" size={20} color={tema.enAtencionTexto?.val} />
-            <YStack flex={1} gap={2}>
-              <Text color="$enAtencionTexto" fontSize={15} lineHeight={21} fontWeight="600">
-                Quien avisó dice que ya no necesita la ambulancia
-              </Text>
-              <Paragraph color="$texto" fontSize={14} lineHeight={20}>
-                Tú decides si sigues o te vuelves.
-              </Paragraph>
-            </YStack>
-          </XStack>
-        ) : null}
-
-        {/* Fuera de los detalles, que arrancan cerrados: en camino es lo que prepara a la tripulación, sin tocar nada. */}
-        {incidenteConResumen === null ? null : (
-          <YStack rounded={14} bg="$fondo" overflow="hidden">
-            <ScrollView style={{ maxHeight: altoPantalla * FRACCION_LO_QUE_SE_SABE }} contentContainerStyle={{ padding: 14 }}>
-              <TarjetaLoQueSeSabe incidenteId={incidenteConResumen} onRepetir={repetirLectura} />
-            </ScrollView>
-          </YStack>
-        )}
-
-        {atencion.traslado ? <PanelDeTraslado traslado={atencion.traslado} /> : null}
-
-        {atencion.estado === 'EN_CAMINO' ? (
-          <>
-            {avisoDeDistancia ? (
-              <Paragraph color="$textoSecundario" fontSize={14} lineHeight={20} text="center">
-                {avisoDeDistancia}
-              </Paragraph>
-            ) : null}
-            <MantenerPresionado
-              texto={atencion.traslado ? 'Mantén presionado: llegué al origen' : 'Mantén presionado: llegué'}
-              apagado={sinPosicion}
-              textoApagado="Esperando tu ubicación para poder marcar la llegada"
-              onCompletar={marcarLlegada}
-            />
-            {/* Devolver no es cancelar: la central asignó el traslado y la tripulación dice que no puede hacerlo. Va a
-                la vista, como terminar sin trasladar, y solo mientras la unidad no llegó al origen. */}
-            {atencion.traslado ? (
-              <Button chromeless height={48} onPress={() => setDevolviendo(true)}>
-                <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
-                  Devolver el traslado
-                </Button.Text>
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-
-        {atencion.estado === 'EN_EL_LUGAR' ? (
-          <>
-            <MantenerPresionado
-              texto="Mantén presionado: paciente a bordo"
-              apagado={sinPosicion}
-              textoApagado="Esperando tu ubicación para poder marcar la recogida"
-              onCompletar={marcarRecogida}
-            />
-            {seAnotaPaciente ? (
-              <Tarea
-                texto={conPaciente || 'Datos del paciente · opcional'}
-                accion={conPaciente ? 'Editar' : 'Agregar'}
-                onPress={() => router.push('/atencion/paciente')}
-              />
-            ) : null}
-            {atencion.traslado ? (
-              <>
-                {/* Avisado que no estaba listo, el botón deja lugar a la espera en curso, que dice hasta cuándo. */}
-                {atencion.horaAvisoNoListo === null ? (
-                  <Button chromeless height={48} disabled={noListo.isPending} onPress={() => avisarPacienteNoListo()}>
-                    <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
-                      El paciente no está listo
-                    </Button.Text>
-                  </Button>
-                ) : null}
-                {atencion.esperaHasta ? (
-                  <EsperaDelPaciente
-                    esperaHasta={atencion.esperaHasta}
-                    onRetirarse={() => abrirCierreSinTraslado('PACIENTE_NO_LISTO')}
-                  />
-                ) : null}
-                <Button chromeless height={48} onPress={abrirUnidadNoCorresponde}>
-                  <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
-                    La unidad no corresponde
-                  </Button.Text>
-                </Button>
-              </>
-            ) : null}
-            {/* No trasladar es un desenlace normal, no una cancelación: va a la vista, no escondido en el menú. */}
-            <Button chromeless height={48} onPress={() => abrirCierreSinTraslado(null)}>
-              <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
-                Terminar sin trasladar
-              </Button.Text>
-            </Button>
-          </>
-        ) : null}
-
-        {atencion.estado === 'PACIENTE_RECOGIDO' ? (
-          <>
-            <MantenerPresionado
-              texto="Mantén presionado: llegué al destino"
-              apagado={sinPosicion}
-              textoApagado="Esperando tu ubicación para poder marcar la llegada"
-              onCompletar={marcarLlegadaAlHospital}
-            />
-            {seAnotaPaciente ? (
-              <Tarea
-                texto={conPaciente || 'Falta anotar al paciente'}
-                destacada={!conPaciente}
-                accion={conPaciente ? 'Editar' : 'Agregar'}
-                onPress={() => router.push('/atencion/paciente')}
-              />
-            ) : null}
-          </>
-        ) : null}
-
-        {atencion.estado === 'EN_HOSPITAL' ? (
-          <>
-            <BotonPrincipal onPress={() => router.push('/atencion/entrega')}>
-              <Button.Text color="$primarioTexto" fontSize={17} fontWeight="600">
-                Entregar al paciente
-              </Button.Text>
-            </BotonPrincipal>
-            {seAnotaPaciente ? (
-              <Tarea
-                texto={conPaciente || 'Falta anotar al paciente'}
-                destacada={!conPaciente}
-                accion={conPaciente ? 'Editar' : 'Agregar'}
-                onPress={() => router.push('/atencion/paciente')}
-              />
-            ) : null}
-          </>
-        ) : null}
-
-        {/* El caso terminó, pero la unidad sigue tomada hasta que se libera: entregar no es quedar libre. */}
-        {atencion.estado === 'PACIENTE_ENTREGADO' || atencion.estado === 'SIN_TRASLADO' ? (
-          <>
-            <Paragraph color="$textoSecundario" fontSize={14} lineHeight={20} text="center">
-              {atencion.estado === 'PACIENTE_ENTREGADO'
-                ? 'Paciente entregado. Tu unidad sigue ocupada hasta que la liberes.'
-                : 'Atención terminada. Tu unidad sigue ocupada hasta que la liberes.'}
-            </Paragraph>
-            <MantenerPresionado texto="Mantén presionado: ya estoy disponible" onCompletar={liberar} />
-          </>
-        ) : null}
-
-        {/* Con varios reportes puede no entrar todo: se desplaza adentro y el paso siguiente sigue a la vista. */}
-        {detallesAbiertos ? (
-          <ScrollView
-            style={{ maxHeight: altoPantalla * fraccionDetalles }}
-            contentContainerStyle={{ gap: 14, paddingHorizontal: 4, paddingTop: 4 }}
+      {conMapa ? (
+        <YStack flex={1} minH={0}>
+          <MapView
+            ref={mapa}
+            style={StyleSheet.absoluteFill}
+            initialRegion={regionInicial}
+            showsUserLocation
+            showsMyLocationButton={false}
+            toolbarEnabled={false}
+            rotateEnabled={false}
+            pitchEnabled={false}
+            userInterfaceStyle={esquema}
           >
-            {/* Camino al lugar es cuando más sirve lo que la IA sacó de las fotos y audios: va primero. Un traslado no
-                tiene evidencias. */}
-            {atencion.traslado || atencion.incidenteId === null ? null : (
-              <SeccionResumen incidenteId={atencion.incidenteId} completaLaTarjeta />
-            )}
-            {/* PB-03 R2: todas las descripciones, no solo la primera; pueden haber avisado varias personas. Un
-                traslado no tiene reportes: lo que se sabe de él ya está en su panel. */}
-            {atencion.traslado ? null : (
-              <YStack gap={10}>
-                <Text color="$texto" fontSize={14} fontWeight="600">
-                  Lo que reportaron
-                </Text>
-                {descripciones.length === 0 ? (
-                  <Paragraph color="$textoSecundario" fontSize={15} lineHeight={22}>
-                    Todavía no dijeron qué pasó.
-                  </Paragraph>
-                ) : (
-                  descripciones.map((descripcion, indice) => (
-                    <Paragraph
-                      key={indice}
-                      color="$texto"
-                      fontSize={15}
-                      lineHeight={22}
-                      px={14}
-                      py={12}
-                      rounded={12}
-                      borderWidth={1}
-                      borderColor="$borde"
-                    >
-                      {descripcion}
-                    </Paragraph>
-                  ))
-                )}
-              </YStack>
-            )}
-            {atencion.traslado || atencion.incidenteId === null ? null : (
-              <SeccionEvidencias incidenteId={atencion.incidenteId} />
-            )}
-            <HitosAtencion atencion={atencion} />
-          </ScrollView>
-        ) : null}
+            {incidente && atencion.estado === 'EN_CAMINO' ? <MarcadorIncidente incidente={incidente} destacado /> : null}
+            {punto ? <MarcadorDeTraslado key={punto.tipo} punto={punto} /> : null}
+            {centrosCercanos.map((centro) => (
+              <Marker
+                key={centro.id}
+                coordinate={{ latitude: centro.latitud, longitude: centro.longitud }}
+                title={centro.nombre}
+                description={centro.direccion ?? undefined}
+                pinColor={tema.primario?.val}
+              />
+            ))}
+          </MapView>
+        </YStack>
+      ) : null}
 
-        {/* 48 px como mínimo: se tocan con guantes y con el vehículo en movimiento. */}
-        <XStack items="center" justify="space-between" gap={10}>
-          <Button chromeless px={4} height={48} onPress={() => setDetallesAbiertos((abierto) => !abierto)}>
-            <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500">
-              {detallesAbiertos
-                ? 'Ocultar detalles'
-                : atencion.traslado
-                  ? 'Ver detalles del traslado'
-                  : 'Ver detalles del incidente'}
-            </Button.Text>
-          </Button>
-          {/* Cancelar es lo único que trae el menú: si no se puede cancelar, no hay menú que abrir. */}
-          {sePuedeCancelar ? (
-            <Button
-              width={48}
-              height={48}
-              p={0}
-              rounded={12}
-              bg="$superficie"
-              borderColor="$borde"
-              aria-label="Más opciones"
-              onPress={() => setMenuAbierto(true)}
-            >
-              <Feather name="more-vertical" size={18} color={tema.textoSecundario?.val} />
+      {conMapa ? (
+        <YStack
+          gap={12}
+          px={16}
+          pt={10}
+          pb={margenes.bottom + 16}
+          mt={-16}
+          borderTopLeftRadius={22}
+          borderTopRightRadius={22}
+          bg="$superficie"
+          shadowColor="#000000"
+          shadowOpacity={0.1}
+          shadowRadius={24}
+          shadowOffset={{ width: 0, height: -8 }}
+          elevation={12}
+        >
+          <YStack self="center" width={40} height={5} rounded={999} bg="$bordeFuerte" />
+          {avisoCancelaron}
+          {atencion.estado === 'PACIENTE_RECOGIDO' ? <HitosEnLinea atencion={atencion} /> : null}
+          {loQueSeSabe}
+          {atencion.traslado ? <PanelDeTraslado traslado={atencion.traslado} /> : null}
+          {atencion.estado === 'EN_CAMINO' ? null : tareaPaciente(true)}
+          {verTodo}
+          {accionPrincipal}
+          {/* Devolver no es cancelar: la central asignó el traslado y la tripulación dice que no puede hacerlo. Va a
+              la vista, como terminar sin trasladar, y solo mientras la unidad no llegó al origen. */}
+          {atencion.traslado && atencion.estado === 'EN_CAMINO' ? (
+            <Button chromeless height={44} onPress={() => setDevolviendo(true)}>
+              <Button.Text color="$textoSecundario" fontSize={15} fontWeight="500" textDecorationLine="underline">
+                Devolver el traslado
+              </Button.Text>
             </Button>
           ) : null}
-        </XStack>
-      </YStack>
+        </YStack>
+      ) : (
+        <>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 12, padding: 12 }}>
+            {avisoCancelaron}
+            <YStack p={14} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+              <HitosEnLinea atencion={atencion} />
+            </YStack>
+            {terminada ? (
+              <YStack gap={6} p={16} rounded={16} borderWidth={1} borderColor="$borde" bg="$superficie">
+                <Text color="$texto" fontSize={18} fontWeight="600">
+                  {atencion.estado === 'PACIENTE_ENTREGADO' ? 'Paciente entregado' : 'Atención terminada'}
+                </Text>
+                <Paragraph color="$textoSecundario" fontSize={15} lineHeight={22}>
+                  Tu unidad sigue ocupada. Libérala cuando estés listo para otra emergencia.
+                </Paragraph>
+              </YStack>
+            ) : null}
+            {terminada ? null : loQueSeSabe}
+            {atencion.traslado ? <PanelDeTraslado traslado={atencion.traslado} /> : null}
+            {atencion.traslado && atencion.esperaHasta && esperandoEnElLugar ? (
+              <EsperaDelPaciente
+                esperaHasta={atencion.esperaHasta}
+                onRetirarse={() => abrirCierreSinTraslado('PACIENTE_NO_LISTO')}
+              />
+            ) : null}
+            {esperandoEnElLugar ? tareaPaciente(false) : null}
+            {verTodo}
+            {enlacesDelLugar}
+          </ScrollView>
+          <YStack px={12} pt={12} pb={margenes.bottom + 16} borderTopWidth={1} borderColor="$borde" bg="$superficie">
+            {accionPrincipal}
+          </YStack>
+        </>
+      )}
 
       <MenuAtencion
         abierto={menuAbierto}
