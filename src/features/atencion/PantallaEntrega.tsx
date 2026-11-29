@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather'
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -113,7 +114,7 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
           ? centro.direccion
           : `A ${formatearDistancia(metros).valor} ${formatearDistancia(metros).unidad} de ti${indice === 0 ? ' · el más cercano' : ''}`,
     })),
-    { valor: OTRO_DESTINO, titulo: 'Otro destino', detalle: null },
+    { valor: OTRO_DESTINO, titulo: 'Otro destino', detalle: 'Ej.: casa del paciente' },
   ]
   const esOtro = destino === OTRO_DESTINO
 
@@ -236,41 +237,54 @@ function FormularioEntrega({ paramedicoId, atencion }: { paramedicoId: number; a
                           {opcion.detalle}
                         </Text>
                       ) : null}
-                      {opcion.valor === OTRO_DESTINO && elegido ? (
-                        <TextArea
-                          mt={8}
-                          value={descripcion}
-                          onChangeText={setDescripcion}
-                          placeholder="Ej.: casa del paciente"
-                          placeholderTextColor="$textoTenue"
-                          maxLength={LARGO_MAXIMO_DESCRIPCION}
-                          minH={52}
-                          rounded={12}
-                          fontSize={15}
-                          bg="$superficie"
-                          borderColor="$borde"
-                          aria-label="Descripción del destino"
-                          autoFocus={!descripcion}
-                        />
-                      ) : null}
                     </YStack>
+                    {opcion.valor === OTRO_DESTINO ? null : (
+                      <MaterialCommunityIcons name="hospital-building" size={22} color={tema.primario?.val} />
+                    )}
                   </XStack>
                 )
               })}
             </RadioGroup>
           </YStack>
+
+          {/* P8: la descripción va aparte y solo se escribe con "Otro destino": con un centro elegido no viaja. */}
+          <YStack gap={8} opacity={esOtro ? 1 : 0.6}>
+            <Label htmlFor="descripcionDestino" color="$textoSecundario" fontSize={14} lineHeight={20} fontWeight="500">
+              Descripción del destino (solo con "Otro destino")
+            </Label>
+            <TextArea
+              id="descripcionDestino"
+              value={descripcion}
+              onChangeText={setDescripcion}
+              // Escribir aquí es elegir "Otro destino": no hace falta marcarlo antes.
+              onFocus={() => setDestino(OTRO_DESTINO)}
+              placeholder="Ej.: casa del paciente"
+              placeholderTextColor="$textoTenue"
+              maxLength={LARGO_MAXIMO_DESCRIPCION}
+              minH={64}
+              rounded={12}
+              fontSize={15}
+              bg="$superficie"
+              borderColor="$borde"
+            />
+          </YStack>
+
+          <XStack items="center" gap={10} p={14} rounded={12} bg="$borde">
+            <Feather name="map-pin" size={16} color={tema.textoSecundario?.val} />
+            <Paragraph flex={1} color="$textoSecundario" fontSize={14} lineHeight={20}>
+              Tu ubicación actual queda como punto de entrega.
+            </Paragraph>
+          </XStack>
         </ScrollView>
 
         {/* Último hito irreversible del servicio: se confirma sosteniendo, igual que la llegada y la recogida. */}
-        <YStack px={20} pt={12} gap={10}>
-          <XStack items="center" gap={8}>
-            <Feather name="map-pin" size={16} color={tema.textoSecundario?.val} />
-            <Paragraph flex={1} color="$textoSecundario" fontSize={14} lineHeight={20}>
-              Tu ubicación actual queda como punto de entrega. Después liberas la unidad para otra emergencia.
-            </Paragraph>
-          </XStack>
+        <YStack px={20} pt={12} gap={10} borderTopWidth={1} borderColor="$borde">
+          <Paragraph color="$textoSecundario" fontSize={14} lineHeight={20} text="center">
+            Después liberas la unidad para otra emergencia
+          </Paragraph>
           <MantenerPresionado
             texto="Mantén presionado: entregado"
+            icono="check"
             apagado={sinPosicion}
             textoApagado="Esperando tu ubicación para poder marcar la entrega"
             onCompletar={marcarEntrega}

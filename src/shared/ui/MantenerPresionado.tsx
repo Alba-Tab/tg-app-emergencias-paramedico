@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import Feather from '@expo/vector-icons/Feather'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Animated, Easing, Platform, StyleSheet, Vibration, type LayoutChangeEvent } from 'react-native'
 import { Text, XStack, YStack, useTheme } from 'tamagui'
 
@@ -15,14 +16,23 @@ type Props = {
   apagado?: boolean
   /** Si devuelve una promesa que falla, el control se desbloquea para reintentar. */
   onCompletar: () => void | Promise<unknown>
+  /** Ícono del hito a la izquierda del texto (llegar, subir al paciente, entregar…). Sin ícono va un anillo. */
+  icono?: ComponentProps<typeof Feather>['name']
+  /** Verde para volver a estar disponible: es la única confirmación que no avanza la atención sino que la cierra. */
+  tono?: 'rojo' | 'verde'
 }
+
+const TONOS = {
+  rojo: { borde: '$primario', fondo: '$primarioTinte', relleno: 'primario', texto: '$primarioPresionado', claveTexto: 'primarioPresionado' },
+  verde: { borde: '$disponible', fondo: '$disponibleTinte', relleno: 'disponible', texto: '$disponibleTexto', claveTexto: 'disponibleTexto' },
+} as const
 
 /**
  * Confirmación por presión sostenida para lo irreversible: los hitos congelan hora y lugar y no se deshacen. Con
  * guantes o pantalla mojada deslizar falla, y un toque simple se dispara sin querer. Se marca al segundo de sostener;
  * soltar antes lo cancela en silencio.
  */
-export function MantenerPresionado({ texto, textoApagado, apagado = false, onCompletar }: Props) {
+export function MantenerPresionado({ texto, textoApagado, apagado = false, onCompletar, icono, tono = 'rojo' }: Props) {
   const tema = useTheme()
   const progreso = useRef(new Animated.Value(0)).current
   const animacion = useRef<Animated.CompositeAnimation | null>(null)
@@ -97,7 +107,9 @@ export function MantenerPresionado({ texto, textoApagado, apagado = false, onCom
         }
       : {}
 
-  const colorTexto = apagado ? '$textoTenue' : relleno ? '$primarioTexto' : '$primarioPresionado'
+  const colores = TONOS[tono]
+  const colorTexto = apagado ? '$textoTenue' : relleno ? '$primarioTexto' : colores.texto
+  const valorTexto = (relleno ? tema.primarioTexto : tema[colores.claveTexto])?.val
 
   return (
     <YStack
@@ -111,8 +123,8 @@ export function MantenerPresionado({ texto, textoApagado, apagado = false, onCom
       rounded={16}
       overflow="hidden"
       borderWidth={1}
-      borderColor={apagado ? '$bordeFuerte' : '$primario'}
-      bg={apagado ? '$fondo' : '$primarioTinte'}
+      borderColor={apagado ? '$bordeFuerte' : colores.borde}
+      bg={apagado ? '$fondo' : colores.fondo}
       justify="center"
       onLayout={(evento: LayoutChangeEvent) => setAncho(evento.nativeEvent.layout.width)}
       onPressIn={empezar}
@@ -124,7 +136,7 @@ export function MantenerPresionado({ texto, textoApagado, apagado = false, onCom
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: tema.primario?.val,
+              backgroundColor: tema[colores.relleno]?.val,
               transform: [
                 { translateX: progreso.interpolate({ inputRange: [0, 1], outputRange: [-ancho, 0] }) },
               ],
@@ -134,14 +146,16 @@ export function MantenerPresionado({ texto, textoApagado, apagado = false, onCom
       )}
 
       <XStack items="center" justify="center" gap={10} px={16}>
-        {apagado ? null : (
+        {apagado ? null : icono ? (
+          <Feather name={icono} size={22} color={valorTexto} />
+        ) : (
           <YStack width={22} height={22} rounded={999} borderWidth={2.5} borderColor={colorTexto} items="center" justify="center">
             <Animated.View
               style={{
                 width: 11,
                 height: 11,
                 borderRadius: 999,
-                backgroundColor: relleno ? tema.primarioTexto?.val : tema.primarioPresionado?.val,
+                backgroundColor: valorTexto,
                 transform: [{ scale: progreso }],
               }}
             />

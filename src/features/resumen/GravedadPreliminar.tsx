@@ -32,3 +32,16 @@ export function GravedadPreliminar({ gravedad }: { gravedad: ResumenIa['severity
     </YStack>
   )
 }
+
+/** La misma etiqueta, chica y sola, para una fila: el detalle de por qué queda en la pantalla del resumen. */
+export function EtiquetaGravedad({ nivel }: { nivel: NivelGravedad }) {
+  const colores = COLORES[nivel] ?? COLORES.undetermined
+  return (
+    <XStack items="center" gap={6} height={28} px={10} rounded={999} bg={colores.fondo}>
+      <XStack width={7} height={7} rounded={999} bg={colores.punto} />
+      <Text color={colores.texto} fontSize={13} fontWeight="600">
+        {textoGravedad(nivel)}
+      </Text>
+    </XStack>
+  )
+}
