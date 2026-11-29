@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Button } from 'tamagui'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Button, Text, XStack, YStack } from 'tamagui'
 
 import { AsignacionPendiente } from '@/features/asignacion/AsignacionPendiente'
 import { AtencionEnCurso } from '@/features/atencion/AtencionEnCurso'
@@ -14,6 +15,7 @@ import { PantallaDeEstado } from '@/shared/ui/PantallaDeEstado'
 
 import { AvisoDeServicio } from './AvisoDeServicio'
 import { DialogoIniciarTurno } from './DialogoIniciarTurno'
+import { EstadoAmbulancia } from './EstadoAmbulancia'
 import { olvidarParamedico, paramedicoGuardadoQuery, servicioActualQuery } from './queries'
 
 /**
@@ -22,6 +24,7 @@ import { olvidarParamedico, paramedicoGuardadoQuery, servicioActualQuery } from 
  */
 export function PantallaInicio() {
   const queryClient = useQueryClient()
+  const margenes = useSafeAreaInsets()
   const paramedico = useQuery(paramedicoGuardadoQuery()).data
   const [pidiendoPin, setPidiendoPin] = useState(false)
   const servicio = useQuery({ ...servicioActualQuery(paramedico?.id ?? 0), enabled: paramedico != null })
@@ -77,7 +80,18 @@ export function PantallaInicio() {
   // Sin turno abierto no está trabajando: no ve el mapa ni los incidentes, y su teléfono no transmite dónde está.
   if (!turno) {
     return (
-      <>
+      <YStack flex={1} bg="$fondo">
+        <XStack items="center" gap={12} pl={20} pr={16} pt={margenes.top + 12} pb={12} bg="$superficie" borderBottomWidth={1} borderColor="$borde">
+          <YStack flex={1} minW={0} gap={2}>
+            <Text color="$texto" fontFamily="$mono" fontSize={18} fontWeight="600">
+              {ambulancia.placa}
+            </Text>
+            <Text color="$textoSecundario" fontSize={14} numberOfLines={1}>
+              {`${datosParamedico.nombreCompleto} · ${ambulancia.tipoUnidad}`}
+            </Text>
+          </YStack>
+          <EstadoAmbulancia estado={ambulancia.estado} />
+        </XStack>
         <PantallaDeEstado
           titulo="No estás en turno"
           descripcion={`Cuando entres, tu unidad ${ambulancia.placa} va a contar como disponible y vas a empezar a compartir tu ubicación.`}
@@ -94,7 +108,7 @@ export function PantallaInicio() {
           </Button>
         </PantallaDeEstado>
         <DialogoIniciarTurno abierto={pidiendoPin} placa={ambulancia.placa} onCerrar={() => setPidiendoPin(false)} />
-      </>
+      </YStack>
     )
   }
 

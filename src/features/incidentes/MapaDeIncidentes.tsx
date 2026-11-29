@@ -1,9 +1,9 @@
+import Feather from '@expo/vector-icons/Feather'
 import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, useColorScheme, type ScrollView } from 'react-native'
+import { ScrollView, StyleSheet, useColorScheme } from 'react-native'
 import MapView from 'react-native-maps'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { H2, Paragraph, Sheet, Spinner, Text, XStack, YStack } from 'tamagui'
+import { H2, Paragraph, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
 import { leerPosicionActual, usePosicionActual } from '@/features/posicion/posicionActual'
 import type { Ambulancia } from '@/features/servicio/api'
@@ -17,16 +17,14 @@ import { useIncidentesAbiertos } from './incidentesAbiertos'
 import { MarcadorIncidente } from './MarcadorIncidente'
 import { TarjetaIncidente } from './TarjetaIncidente'
 
-/** Alturas de la hoja, de la más alta a la más baja: así las quiere `snapPoints`. */
-const ALTURAS = [84, 48, 15]
-const COMPLETA = 0
-const MEDIA = 1
-const ASOMADA = 2
+const ALTO_MAPA = 250
+
+type Orden = 'cerca' | 'espera'
 
 type Props = {
   ambulancia: Ambulancia
   nombreParamedico: string
-  /** Desde cuándo está en turno, para la hoja que se abre desde la tarjeta. */
+  /** Desde cuándo está en turno, para la hoja que se abre desde el encabezado. */
   inicioTurno: string
 }
 
@@ -42,11 +40,12 @@ function tituloLista(cantidad: number) {
 }
 
 /**
- * PB-03 CA-01 a CA-03 y CA-06: todas las emergencias abiertas en el mapa y en la lista, de la más cercana a la más
- * lejana, actualizadas en tiempo real. La hoja se arrastra entre tres alturas y arranca según cuántas haya.
+ * PB-03 CA-01 a CA-03 y CA-06: todas las emergencias abiertas en el mapa y en la lista, actualizadas en tiempo real.
+ * El mapa queda fijo arriba y la lista debajo, con el mismo número en cada marcador y su tarjeta. La lista se ordena
+ * por cercanía o por quién lleva más tiempo esperando; el orden no filtra (PB-03 R1).
  */
 export function MapaDeIncidentes({ ambulancia, nombreParamedico, inicioTurno }: Props) {
-  const margenes = useSafeAreaInsets()
+  const tema = useTheme()
   const esquema = useColorScheme() === 'dark' ? 'dark' : 'light'
   const mapa = useRef<MapView>(null)
   const lista = useRef<ScrollView>(null)
@@ -62,9 +61,8 @@ export function MapaDeIncidentes({ ambulancia, nombreParamedico, inicioTurno }: 
   })
   const centradoEnPosicion = useRef(leerPosicionActual() !== null)
   const [mapaListo, setMapaListo] = useState(false)
-  const [altura, setAltura] = useState(ASOMADA)
   const [seleccionado, setSeleccionado] = useState<number | null>(null)
-  const habiaIncidentes = useRef(false)
+  const [orden, setOrden] = useState<Orden>('cerca')
 
   useEffect(() => {
     // La primera vez que llega la posición, el mapa se centra en el paramédico. Antes de onMapReady no hay que moverlo.
@@ -74,137 +72,139 @@ export function MapaDeIncidentes({ ambulancia, nombreParamedico, inicioTurno }: 
     }
   }, [mapaListo, posicion])
 
-  const hayIncidentes = incidentes.length > 0
-
-  useEffect(() => {
-    // Sin nada que mostrar la hoja se queda asomada; en cuanto entra la primera emergencia sube sola a media altura.
-    if (hayIncidentes && !habiaIncidentes.current) {
-      setAltura(MEDIA)
-    }
-    habiaIncidentes.current = hayIncidentes
-  }, [hayIncidentes])
-
   function seleccionar(incidenteId: number) {
     setSeleccionado(incidenteId)
-    setAltura((actual) => (actual === ASOMADA ? MEDIA : actual))
     const y = desplazamientos.current.get(incidenteId)
     if (y !== undefined) {
       lista.current?.scrollTo({ y: Math.max(0, y - 8), animated: true })
     }
   }
 
-  const ordenados = ordenarPorCercania(incidentes, posicion)
-  const conDistancia = posicion !== null
+  const cercanos = ordenarPorCercania(incidentes, posicion)
+  const ordenados =
+    orden === 'cerca'
+      ? cercanos
+      : [...cercanos].sort((a, b) => a.incidente.fechaHoraCreacion.localeCompare(b.incidente.fechaHoraCreacion))
 
   return (
     <YStack flex={1} bg="$fondo">
-      <MapView
-        ref={mapa}
-        style={StyleSheet.absoluteFill}
-        initialRegion={regionInicial}
-        onMapReady={() => setMapaListo(true)}
-        onPress={() => setSeleccionado(null)}
-        showsUserLocation
-        showsMyLocationButton={false}
-        toolbarEnabled={false}
-        rotateEnabled={false}
-        pitchEnabled={false}
-        userInterfaceStyle={esquema}
-      >
-        {ordenados.map(({ incidente }) => (
-          <MarcadorIncidente
-            key={incidente.id}
-            incidente={incidente}
-            destacado={seleccionado === incidente.id}
-            abandonado={estaAbandonado(incidente, ahora)}
-            onPress={() => seleccionar(incidente.id)}
-          />
-        ))}
-      </MapView>
+      <TarjetaDeTurno ambulancia={ambulancia} nombreParamedico={nombreParamedico} inicioTurno={inicioTurno} />
 
-      <YStack position="absolute" t={margenes.top + 12} l={16} r={16}>
-        <TarjetaDeTurno ambulancia={ambulancia} nombreParamedico={nombreParamedico} inicioTurno={inicioTurno} />
-      </YStack>
-
-      {/* Hoja fija sobre el mapa: no se cierra nunca, solo cambia de altura. */}
-      <Sheet
-        open
-        modal={false}
-        snapPoints={ALTURAS}
-        snapPointsMode="percent"
-        position={altura}
-        onPositionChange={setAltura}
-        dismissOnSnapToBottom={false}
-        dismissOnOverlayPress={false}
-        zIndex={5}
-      >
-        <Sheet.Frame
-          adjustPaddingForOffscreenContent
-          gap={12}
-          px={16}
-          pb={margenes.bottom + 16}
-          borderTopLeftRadius={22}
-          borderTopRightRadius={22}
-          bg="$superficie"
-          shadowColor="#000000"
-          shadowOpacity={0.1}
-          shadowRadius={24}
-          shadowOffset={{ width: 0, height: -8 }}
-          elevation={12}
+      <YStack height={ALTO_MAPA} shrink={0}>
+        <MapView
+          ref={mapa}
+          style={StyleSheet.absoluteFill}
+          initialRegion={regionInicial}
+          onMapReady={() => setMapaListo(true)}
+          onPress={() => setSeleccionado(null)}
+          showsUserLocation
+          showsMyLocationButton={false}
+          toolbarEnabled={false}
+          rotateEnabled={false}
+          pitchEnabled={false}
+          userInterfaceStyle={esquema}
         >
-          {/* La franja de arriba entera es el tirador (48 px, para guantes); el margen negativo descuenta el gap. */}
+          {ordenados.map(({ incidente }, indice) => (
+            <MarcadorIncidente
+              key={incidente.id}
+              incidente={incidente}
+              numero={indice + 1}
+              destacado={seleccionado === incidente.id}
+              abandonado={estaAbandonado(incidente, ahora)}
+              onPress={() => seleccionar(incidente.id)}
+            />
+          ))}
+        </MapView>
+        {posicion ? (
           <YStack
             role="button"
-            aria-label={altura === COMPLETA ? 'Bajar la lista' : 'Subir la lista'}
+            aria-label="Centrar en mi unidad"
+            position="absolute"
+            r={12}
+            b={12}
+            width={44}
+            height={44}
+            rounded={12}
+            borderWidth={1}
+            borderColor="$borde"
+            bg="$superficie"
             items="center"
-            height={48}
-            pt={14}
-            mb={-12}
-            onPress={() => setAltura(altura === COMPLETA ? ASOMADA : altura - 1)}
+            justify="center"
+            pressStyle={{ opacity: 0.8 }}
+            onPress={() => mapa.current?.animateToRegion(regionAlrededorDe(posicion, DELTA_BARRIO), 400)}
           >
-            <YStack width={40} height={5} rounded={999} bg="$bordeFuerte" />
+            <Feather name="navigation" size={20} color={tema.texto?.val} />
           </YStack>
+        ) : null}
+      </YStack>
 
-          <XStack items="baseline" justify="space-between" gap={12} px={4}>
-            <H2 color="$texto" fontSize={20} lineHeight={26} fontWeight="600">
-              {cargando ? 'Emergencias abiertas' : tituloLista(ordenados.length)}
-            </H2>
-            <Text color="$textoSecundario" fontSize={13}>
-              {conDistancia ? 'por cercanía' : 'esperando tu ubicación'}
-            </Text>
-          </XStack>
-
-          {cargando ? (
-            <XStack items="center" gap={10} px={4} py={12}>
-              <Spinner color="$primario" />
-              <Paragraph color="$textoSecundario" fontSize={15}>
-                Conectando…
-              </Paragraph>
+      <YStack flex={1} minH={0} gap={12} pt={16} px={16}>
+        <XStack items="center" justify="space-between" gap={12} px={4}>
+          <H2 flex={1} color="$texto" fontSize={20} lineHeight={26} fontWeight="600">
+            {cargando ? 'Emergencias abiertas' : tituloLista(ordenados.length)}
+          </H2>
+          {ordenados.length > 1 ? (
+            <XStack p={3} rounded={10} bg="$borde" role="tablist" aria-label="Ordenar">
+              {(
+                [
+                  ['cerca', 'Cerca'],
+                  ['espera', 'Espera'],
+                ] as const
+              ).map(([valor, texto]) => {
+                const elegido = orden === valor
+                return (
+                  <YStack
+                    key={valor}
+                    role="tab"
+                    aria-selected={elegido}
+                    height={36}
+                    px={12}
+                    rounded={8}
+                    justify="center"
+                    bg={elegido ? '$superficie' : 'transparent'}
+                    onPress={() => setOrden(valor)}
+                  >
+                    <Text color={elegido ? '$texto' : '$textoSecundario'} fontSize={13} fontWeight="600">
+                      {texto}
+                    </Text>
+                  </YStack>
+                )
+              })}
             </XStack>
-          ) : error ? (
-            <Paragraph color="$textoSecundario" fontSize={15} lineHeight={21} px={4} py={12}>
-              No pudimos recibir las emergencias en tiempo real. Revisa tu conexión.
+          ) : null}
+        </XStack>
+
+        {cargando ? (
+          <XStack items="center" gap={10} px={4} py={12}>
+            <Spinner color="$primario" />
+            <Paragraph color="$textoSecundario" fontSize={15}>
+              Conectando…
             </Paragraph>
-          ) : ordenados.length === 0 ? (
-            <Paragraph color="$textoSecundario" fontSize={15} lineHeight={21} px={4} py={12}>
-              Te avisamos apenas entre una, aunque tengas la app cerrada.
-            </Paragraph>
-          ) : (
-            <Sheet.ScrollView ref={lista} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
-              {ordenados.map((cercano) => (
-                <TarjetaIncidente
-                  key={cercano.incidente.id}
-                  {...cercano}
-                  ahora={ahora}
-                  seleccionada={seleccionado === cercano.incidente.id}
-                  onLayout={(evento) => desplazamientos.current.set(cercano.incidente.id, evento.nativeEvent.layout.y)}
-                  onPress={() => abrirIncidente(cercano.incidente.id)}
-                />
-              ))}
-            </Sheet.ScrollView>
-          )}
-        </Sheet.Frame>
-      </Sheet>
+          </XStack>
+        ) : error ? (
+          <Paragraph color="$textoSecundario" fontSize={15} lineHeight={21} px={4} py={12}>
+            No pudimos recibir las emergencias en tiempo real. Revisa tu conexión.
+          </Paragraph>
+        ) : ordenados.length === 0 ? (
+          <Paragraph color="$textoSecundario" fontSize={15} lineHeight={21} px={4} py={12}>
+            Te avisamos apenas entre una, aunque tengas la app cerrada.
+          </Paragraph>
+        ) : (
+          <ScrollView ref={lista} contentContainerStyle={{ gap: 10, paddingBottom: 16 }}>
+            {ordenados.map((cercano, indice) => (
+              <TarjetaIncidente
+                key={cercano.incidente.id}
+                {...cercano}
+                numero={indice + 1}
+                ahora={ahora}
+                seleccionada={seleccionado === cercano.incidente.id}
+                onLayout={(evento) => desplazamientos.current.set(cercano.incidente.id, evento.nativeEvent.layout.y)}
+                onPress={() => abrirIncidente(cercano.incidente.id)}
+              />
+            ))}
+          </ScrollView>
+        )}
+      </YStack>
     </YStack>
   )
 }
