@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, useColorScheme } from 'react-native'
 import MapView from 'react-native-maps'
 import { H2, Paragraph, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
+import { MiUnidadEnDemostracion, useUnidadDibujadaAMano } from '@/features/demo/MiUnidadEnDemostracion'
 import { leerPosicionActual, usePosicionActual } from '@/features/posicion/posicionActual'
 import type { Ambulancia } from '@/features/servicio/api'
 import { TarjetaDeTurno } from '@/features/servicio/TarjetaDeTurno'
@@ -52,6 +53,7 @@ export function MapaDeIncidentes({ ambulancia, nombreParamedico, inicioTurno }: 
   /** Dónde empieza cada tarjeta dentro de la lista, para traer a la vista la del marcador tocado. */
   const desplazamientos = useRef(new Map<number, number>())
   const posicion = usePosicionActual()
+  const unidadAMano = useUnidadDibujadaAMano()
   const { cargando, error, incidentes } = useIncidentesAbiertos()
   const ahora = useAhora()
 
@@ -97,13 +99,14 @@ export function MapaDeIncidentes({ ambulancia, nombreParamedico, inicioTurno }: 
           initialRegion={regionInicial}
           onMapReady={() => setMapaListo(true)}
           onPress={() => setSeleccionado(null)}
-          showsUserLocation
+          showsUserLocation={!unidadAMano}
           showsMyLocationButton={false}
           toolbarEnabled={false}
           rotateEnabled={false}
           pitchEnabled={false}
           userInterfaceStyle={esquema}
         >
+          {unidadAMano && posicion ? <MiUnidadEnDemostracion posicion={posicion} /> : null}
           {ordenados.map(({ incidente }, indice) => (
             <MarcadorIncidente
               key={incidente.id}

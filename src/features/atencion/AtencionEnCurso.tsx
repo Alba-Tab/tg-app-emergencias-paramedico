@@ -11,6 +11,7 @@ import { tituloDelLugar } from '@/features/incidentes/direcciones'
 import { useIncidentesAbiertos } from '@/features/incidentes/incidentesAbiertos'
 import { MarcadorIncidente } from '@/features/incidentes/MarcadorIncidente'
 import { direccionIncidenteQuery } from '@/features/incidentes/queries'
+import { MiUnidadEnDemostracion, useUnidadDibujadaAMano } from '@/features/demo/MiUnidadEnDemostracion'
 import { leerPosicionActual, usePosicionActual } from '@/features/posicion/posicionActual'
 import { useMarcarAtencionEnPantalla } from '@/features/resumen/incidenteEnPantalla'
 import { FilaLoQueSeSabe, TarjetaLoQueSeSabe } from '@/features/resumen/TarjetaLoQueSeSabe'
@@ -91,6 +92,7 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
   const queryClient = useQueryClient()
   const toast = useToastController()
   const posicion = usePosicionActual()
+  const unidadAMano = useUnidadDibujadaAMano()
   const ahora = useAhora()
   const { incidentes } = useIncidentesAbiertos()
   const [menuAbierto, setMenuAbierto] = useState(false)
@@ -553,13 +555,14 @@ export function AtencionEnCurso({ paramedicoId, atencion }: Props) {
             style={StyleSheet.absoluteFill}
             initialRegion={regionInicial}
             onMapReady={encuadrarCentros}
-            showsUserLocation
+            showsUserLocation={!unidadAMano}
             showsMyLocationButton={false}
             toolbarEnabled={false}
             rotateEnabled={false}
             pitchEnabled={false}
             userInterfaceStyle={esquema}
           >
+            {unidadAMano && posicion ? <MiUnidadEnDemostracion posicion={posicion} /> : null}
             {incidente && atencion.estado === 'EN_CAMINO' ? <MarcadorIncidente incidente={incidente} destacado /> : null}
             {punto ? <MarcadorDeTraslado key={punto.tipo} punto={punto} /> : null}
             {centrosCercanos.map((centro) => (
